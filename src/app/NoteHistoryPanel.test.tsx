@@ -48,6 +48,32 @@ it("lists the note's save points and shows an old version read-only, compared wi
 	expect(screen.getByRole("status").textContent).toContain("Same as now");
 });
 
+it("opens and selects the save point requested from a block's blame card", async () => {
+	const host = new MemoryHost();
+	await host.writeTextAtomic("Trip.vnote", note("Trip", "First draft"));
+	await host.vcs.enable("Sam");
+	const [first] = (await host.vcs.log({ skip: 0, limit: 1 })).entries;
+	if (!first) throw new Error("Missing first save point");
+	for (let i = 0; i < 31; i++) {
+		await host.writeTextAtomic("Trip.vnote", note("Trip", `Revision ${i}`));
+		await host.vcs.savePoint(`Save point ${i}`);
+	}
+	render(
+		<NoteHistoryPanel
+			host={host}
+			path="Trip.vnote"
+			request={{ commit: first.id }}
+		/>,
+	);
+	expect(
+		await screen.findByRole("button", {
+			name: /History turned on/,
+			pressed: true,
+		}),
+	).toBeTruthy();
+	expect(await screen.findByText("First draft")).toBeTruthy();
+});
+
 it("restores an old version and copies a block back through onApply", async () => {
 	const user = userEvent.setup();
 	const host = new MemoryHost();

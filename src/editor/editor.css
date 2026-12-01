@@ -1818,6 +1818,96 @@ span.note-link-chip:hover {
 	color: var(--highlight-fill, var(--tone-yellow));
 }
 
+.block-history-gutter {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+}
+
+.block-history-trigger {
+	cursor: pointer;
+}
+
+.block-history-gutter .block-history-trigger {
+	position: absolute;
+	z-index: 11;
+	width: 10px;
+	display: grid;
+	place-items: center;
+	pointer-events: auto;
+}
+
+.block-history-gutter .block-history-trigger::before {
+	content: "";
+	width: 3px;
+	height: 100%;
+	border-radius: var(--radius-round);
+	background: var(--tone-blue);
+}
+
+.block-history-gutter [data-kind="added"]::before {
+	background: var(--tone-green);
+}
+
+.block-history-gutter [data-kind="removed"] {
+	width: 11px;
+}
+
+.block-history-gutter [data-kind="removed"]::before {
+	width: 9px;
+	height: 3px;
+	background: var(--tone-red);
+}
+
+.block-history-inline .block-history-trigger {
+	display: inline-block;
+	max-width: min(100%, 28rem);
+	margin-inline-start: var(--space-2);
+	color: var(--muted-foreground);
+	font-family: var(--font-sans);
+	font-size: var(--font-size-small);
+	font-weight: normal;
+	line-height: 1.25;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	vertical-align: baseline;
+	white-space: nowrap;
+}
+
+.block-history-inline .block-history-trigger:is(:hover, :focus-visible) {
+	text-decoration: underline;
+}
+
+.block-history-card {
+	font-size: var(--font-size-small);
+	max-height: var(--radix-popover-content-available-height);
+	overflow: auto;
+}
+
+.block-history-byline,
+.block-history-card-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-1);
+}
+
+.block-history-card .block-history-meta {
+	display: block;
+	color: var(--muted-foreground);
+}
+
+.block-history-message {
+	margin-block: var(--space-2);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.block-history-deletions {
+	display: grid;
+	gap: var(--space-1);
+	margin-block-end: var(--space-2);
+}
+
 .block-history-peek {
 	border: var(--border-width) solid var(--border);
 	border-radius: var(--radius);

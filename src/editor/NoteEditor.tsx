@@ -32,7 +32,11 @@ import {
 import { SendToBlock } from "../app/SendToDialog";
 import { useFeature } from "../app/useFeature";
 import { turnIntoFlashcard } from "../core/notes/send-to";
-import { type BlockHistorySource, useBlockHistory } from "./BlockHistory";
+import {
+	type BlockHistorySource,
+	reviewBlockChange,
+	useBlockHistory,
+} from "./BlockHistory";
 import {
 	autoScrollOnDrag,
 	BLOCK_DRAG_TYPE,
@@ -51,6 +55,7 @@ import {
 import { COLUMN_DRAG_RULES } from "./columns";
 import { docToBlocks } from "./doc-blocks";
 import { type DropSlotState, setDropSlot } from "./drop-slot";
+import { EditorBlockHistory } from "./EditorBlockHistory";
 import { createExtensions } from "./extensions";
 import { FormatBar } from "./FormatBar";
 import { FormBlock, type FormSource } from "./form-block";
@@ -335,7 +340,7 @@ export function NoteEditor({
 	}, [editor, completeOn]);
 
 	const blockHistory = useBlockHistory(
-		editable ? history : undefined,
+		editable && !history?.readOnly ? history : undefined,
 		editor,
 		slot,
 	);
@@ -581,6 +586,20 @@ export function NoteEditor({
 					>
 						<EditorContent editor={editor} />
 					</ButtonBlockContext.Provider>
+					{editor && history && (
+						<EditorBlockHistory
+							key={JSON.stringify([history.path, history.header.noteId])}
+							editor={editor}
+							source={history}
+							editable={editable && !history.readOnly}
+							emptyNote={slot.emptyNote}
+							onReviewChange={
+								blockHistory.enabled
+									? (id) => reviewBlockChange(editor, id)
+									: undefined
+							}
+						/>
+					)}
 					{editor && editable && (
 						<BubbleMenu
 							editor={editor}

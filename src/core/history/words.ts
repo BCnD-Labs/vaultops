@@ -10,6 +10,20 @@ const SHARED_WORDS = {
 		mergeRefusal:
 			"Finish or cancel the merge before saving or discarding a block.",
 	},
+	blockHistory: {
+		added: "New block",
+		edited: "Edited block",
+		deletedHere: (count: number) =>
+			count === 1 ? "Block deleted here" : `${count} blocks deleted here`,
+		deletedBlock: "Deleted block",
+		unnamedBlock: (index: number) => `Block ${index + 1}`,
+		comparePrevious: "Compare with previous",
+		restore: "Restore this block",
+		restoreFailed: "This block could not be restored in its current layout.",
+		copyId: "Copy ID",
+		idCopied: "ID copied.",
+		copyFailed: "The ID could not be copied.",
+	},
 	branch: {
 		none: "(no branch)",
 		list: "Branches",
@@ -74,6 +88,7 @@ const VCS_WORDS = {
 		markers: "Markers",
 		diff: "Changes",
 		diffSinceThen: "Changes since then",
+		blockUnsaved: "Not saved yet",
 		block: {
 			save: "Save this block",
 			missingBase: "There is no save point to compare with.",
@@ -116,6 +131,7 @@ const VCS_WORDS = {
 		markers: "Tags",
 		diff: "Diff",
 		diffSinceThen: "Diff since then",
+		blockUnsaved: "Not committed yet",
 		block: {
 			save: "Commit this block",
 			missingBase: "There is no commit to compare with.",
@@ -155,6 +171,15 @@ function labels(mode: VcsWordMode) {
 		countSavePoints: (count: number) =>
 			`${count} ${count === 1 ? terms.savePoint : terms.savePoints}`,
 		lastSavePoint,
+		blockHistory: {
+			...SHARED_WORDS.blockHistory,
+			title: `Block ${terms.history}`,
+			show: `Show in ${historyTitle}`,
+			deleted: `Deleted since ${lastSavePoint}`,
+			older: `Older ${terms.savePoint}`,
+			loading: `Looking up ${terms.history}…`,
+			unavailable: `${historyTitle} unavailable`,
+		},
 	};
 }
 

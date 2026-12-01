@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { SegmentedInput } from "@/components/ui/segmented";
+import { BLAME_LIMIT } from "../core/history/blame";
 import {
 	blockText,
 	diffNotes,
@@ -45,11 +46,14 @@ type Version =
 export function NoteHistoryPanel({
 	host,
 	path,
+	request,
 	onApply,
 }: {
 	host: Pick<Host, "vcs" | "readText">;
 	/** The open note's vault path. */
 	path: string;
+	/** Select an entry when the editor opens this tab from a blame card. */
+	request?: { commit: string };
 	/**
 	 * Write a new version of the note made from what's on disk now (the app
 	 * saves open notes first, keeps the current text in history and reloads
@@ -70,6 +74,8 @@ export function NoteHistoryPanel({
 	const [notice, setNotice] = useState<VcsNotice | null>(null);
 	const [show, setShow] = useState<"version" | "changes">("version");
 	const [busy, setBusy] = useState(false);
+	const selection = useRef(0);
+	const selectedRow = useRef<HTMLButtonElement>(null);
 
 	const apply = async (
 		build: (current: Note | null) => Note,
@@ -91,32 +97,72 @@ export function NoteHistoryPanel({
 		}
 	};
 
-	const load = async (skip: number) => {
+	const load = async (
+		skip: number,
+		commit?: string,
+		signal?: AbortSignal,
+		limit = commit ? BLAME_LIMIT : PAGE,
+	) => {
 		try {
 			const status = await host.vcs.status();
+			if (signal?.aborted) return;
 			setEnabled(status.enabled);
 			if (!status.enabled) return;
-			const page = await host.vcs.log({ path, skip, limit: PAGE });
+			const page = await host.vcs.log({
+				path,
+				skip,
+				limit,
+			});
+			if (signal?.aborted) return;
+			setError(null);
 			setEntries((old) =>
 				skip === 0 ? page.entries : [...old, ...page.entries],
 			);
 			setHasMore(page.hasMore);
+			const entry = commit && page.entries.find((entry) => entry.id === commit);
+			if (entry) void pick(entry);
 		} catch (e) {
-			setError(vcsErrorNotice(e));
+			if (!signal?.aborted) setError(vcsErrorNotice(e));
 		}
 	};
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: reload only when the note or host changes.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: reload when the note, host or requested save point changes.
 	useEffect(() => {
+		let controller: AbortController | undefined;
+		let requestedCommit = request?.commit;
 		setPicked(null);
 		setVersion(null);
-		const refresh = () => void load(0);
+		const refresh = () => {
+			controller?.abort();
+			const read = new AbortController();
+			controller = read;
+			void load(
+				0,
+				requestedCommit,
+				read.signal,
+				request ? BLAME_LIMIT : PAGE,
+			).then(() => {
+				if (!read.signal.aborted) requestedCommit = undefined;
+			});
+		};
 		refresh();
 		window.addEventListener(HISTORY_CHANGED, refresh);
-		return () => window.removeEventListener(HISTORY_CHANGED, refresh);
-	}, [host, path]);
+		return () => {
+			controller?.abort();
+			selection.current++;
+			window.removeEventListener(HISTORY_CHANGED, refresh);
+		};
+	}, [host, path, request]);
+
+	useEffect(() => {
+		if (request && picked?.id === request.commit) {
+			selectedRow.current?.focus({ preventScroll: true });
+			selectedRow.current?.scrollIntoView({ block: "nearest" });
+		}
+	}, [picked, request]);
 
 	const pick = async (entry: VcsLogEntry) => {
+		const run = ++selection.current;
 		setPicked(entry);
 		setVersion({ state: "loading" });
 		try {
@@ -131,6 +177,7 @@ export function NoteHistoryPanel({
 				now = null;
 			}
 			const diff = diffNotes(old, now);
+			if (run !== selection.current) return;
 			setVersion({
 				state: "ready",
 				note: old,
@@ -140,6 +187,7 @@ export function NoteHistoryPanel({
 					: `Since then: ${summarizeDiff(diff)}`,
 			});
 		} catch (e) {
+			if (run !== selection.current) return;
 			setVersion({
 				state: "error",
 				message: vcsErrorNotice(e),
@@ -171,6 +219,7 @@ export function NoteHistoryPanel({
 				{entries.map((entry) => (
 					<li key={entry.id}>
 						<button
+							ref={picked?.id === entry.id ? selectedRow : undefined}
 							type="button"
 							className="note-history-row"
 							aria-pressed={picked?.id === entry.id}

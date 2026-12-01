@@ -96,7 +96,7 @@ import { AppShell } from "./AppShell";
 import { CanvasPane } from "./CanvasPane";
 import { CanvasTemplateDialog } from "./CanvasTemplateDialog";
 import { lastCanvas } from "./canvas-layout";
-import { ChangedPaths, useChangedPaths } from "./change-dots";
+import { ChangedPaths, historyChanged, useChangedPaths } from "./change-dots";
 import {
 	type CommandContext,
 	commandsWithVcsWords,
@@ -1571,8 +1571,10 @@ export function App({ host }: { host: Host }) {
 			if (!(await ws.flushAll()))
 				return "A note couldn't be saved to disk, so nothing was changed.";
 			const status = await vaultHost.vcs.status();
-			if (status.changes.some((c) => c.path === path))
+			if (status.changes.some((c) => c.path === path)) {
 				await vaultHost.vcs.savePoint(`Before ${label}`, [path]);
+				historyChanged();
+			}
 			let current: Note | null = null;
 			try {
 				current = parseNote(await vaultHost.readText(path)).note;

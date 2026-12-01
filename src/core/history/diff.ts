@@ -151,6 +151,7 @@ function diffProps(
 
 /** A block without where it sits, to tell an edit from a move. */
 function contentKey(block: Block): string {
+	// Editor JSON and saved notes can order nested fields differently.
 	return serializeBlock({ ...block, id: undefined, parent: null, type: "" });
 }
 
@@ -201,7 +202,7 @@ function siblingOrder(blocks: Block[], other: Map<string, Block>) {
 	return groups;
 }
 
-function diffBlocks(before: Block[], after: Block[]): BlockChange[] {
+export function diffBlocks(before: Block[], after: Block[]): BlockChange[] {
 	const old = new Map(
 		before.filter((b) => b.id).map((b) => [b.id as string, b]),
 	);
@@ -212,9 +213,10 @@ function diffBlocks(before: Block[], after: Block[]): BlockChange[] {
 	const newOrder = siblingOrder(after, old);
 	const ordered = new Set<string>();
 	for (const [parent, siblings] of oldOrder) {
+		const next = newOrder.get(parent) ?? [];
 		const kept =
-			siblings.length <= MAX_ORDERED
-				? inOrder(siblings, newOrder.get(parent) ?? [])
+			siblings.length <= MAX_ORDERED && siblings.some((id, i) => id !== next[i])
+				? inOrder(siblings, next)
 				: siblings;
 		for (const id of kept) ordered.add(id);
 	}
@@ -222,7 +224,6 @@ function diffBlocks(before: Block[], after: Block[]): BlockChange[] {
 	for (const block of after) {
 		if (!block.id) continue;
 		const was = old.get(block.id);
-		const text = blockText(block);
 		if (!was) {
 			out.push({
 				id: block.id,
@@ -230,7 +231,7 @@ function diffBlocks(before: Block[], after: Block[]): BlockChange[] {
 				type: block.type,
 				moved: false,
 				before: "",
-				after: text,
+				after: blockText(block),
 			});
 			continue;
 		}
@@ -245,7 +246,7 @@ function diffBlocks(before: Block[], after: Block[]): BlockChange[] {
 			...(retyped ? { beforeType: was.type } : {}),
 			moved,
 			before: blockText(was),
-			after: text,
+			after: blockText(block),
 		});
 	}
 	for (const block of before) {

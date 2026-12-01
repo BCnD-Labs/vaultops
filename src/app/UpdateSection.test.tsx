@@ -2,9 +2,10 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it } from "vitest";
+import { relativeTime } from "../core/relative-time";
 import { HostError, type UpdateChannel } from "../host/host";
 import { MemoryHost } from "../host/memory-host";
-import { relativeTime, UpdateSection } from "./UpdateSection";
+import { UpdateSection } from "./UpdateSection";
 
 afterEach(cleanup);
 

@@ -2,6 +2,7 @@ import type { JSONContent } from "@tiptap/core";
 import { BookOpen, Ellipsis, Pencil } from "lucide-react";
 import {
 	type Ref,
+	useContext,
 	useEffect,
 	useLayoutEffect,
 	useMemo,
@@ -42,6 +43,7 @@ import type { OpenedNote } from "../editor/note-io";
 import type { LinkSource } from "../editor/note-link";
 import { SaveStatus } from "../editor/SaveStatus";
 import type { Host } from "../host/host";
+import { ShellNavigation } from "./AppShell";
 import { DroppableNoteBlocks } from "./CanvasCard";
 import { imageSource } from "./display-image";
 import {
@@ -209,6 +211,7 @@ export function NoteView({
 }: NoteViewProps) {
 	// The block count follows what is typed, not only what was loaded.
 	const [doc, setDoc] = useState(liveDoc ?? opened.doc);
+	const { openNoteHistory } = useContext(ShellNavigation);
 	useEffect(() => setDoc(liveDoc ?? opened.doc), [opened.doc, liveDoc]);
 	const [picker, setPicker] = useState<TemplateRequest | null>(null);
 	const [saveAsOpen, setSaveAsOpen] = useState(false);
@@ -597,8 +600,16 @@ export function NoteView({
 						onInsertView={viewSource ? insertView : undefined}
 						forms={formSource}
 						history={
-							coverHost && path && opened.note && writable
-								? { host: coverHost, path, header: opened.note.header }
+							coverHost && path && opened.note
+								? {
+										host: coverHost,
+										path,
+										header: opened.note.header,
+										readOnly: !writable,
+										onShowHistory: openNoteHistory
+											? (commit) => openNoteHistory(path, commit)
+											: undefined,
+									}
 								: undefined
 						}
 					/>

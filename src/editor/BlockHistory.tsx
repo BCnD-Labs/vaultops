@@ -53,6 +53,8 @@ export interface BlockHistorySource {
 	host: Pick<Host, "vcs">;
 	path: string;
 	header: NoteHeader;
+	readOnly?: boolean;
+	onShowHistory?: (commit: string) => void;
 }
 
 const plain = vcsWords();
@@ -325,7 +327,6 @@ export function useBlockHistory(
 					text,
 					baseline.head,
 				);
-				historyChanged();
 			} else {
 				const status = await host.vcs.status();
 				if (status.merging)
@@ -369,6 +370,7 @@ export function useBlockHistory(
 				setDiscarded(true);
 				editor.view.focus();
 			}
+			historyChanged();
 			setAction(null);
 			setId(undefined);
 		} catch (error) {

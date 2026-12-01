@@ -1,4 +1,8 @@
-import { type NoteDiff, wordChanges } from "../core/history/diff";
+import {
+	type BlockChange,
+	type NoteDiff,
+	wordChanges,
+} from "../core/history/diff";
 import { useVcsWords } from "./useVcsWords";
 
 const label = (type: string) =>
@@ -56,41 +60,45 @@ export function NoteDiffView({ diff }: { diff: NoteDiff }) {
 					))}
 				</ul>
 			)}
-			{diff.blocks.map((b) => (
-				<div key={b.id} className="note-diff-block" data-kind={b.kind}>
-					{b.kind === "added" && (
-						<ins>{b.after || `(${label(b.type)} added)`}</ins>
-					)}
-					{b.kind === "removed" && (
-						<del>{b.before || `(${label(b.type)} removed)`}</del>
-					)}
-					{(b.kind === "changed" || b.kind === "retyped") &&
-						(b.before || b.after ? (
-							wordChanges(b.before, b.after).map((part, i) =>
-								part.kind === "added" ? (
-									// biome-ignore lint/suspicious/noArrayIndexKey: parts have no other identity and never reorder.
-									<ins key={i}>{part.text}</ins>
-								) : part.kind === "removed" ? (
-									// biome-ignore lint/suspicious/noArrayIndexKey: as above.
-									<del key={i}>{part.text}</del>
-								) : (
-									// biome-ignore lint/suspicious/noArrayIndexKey: as above.
-									<span key={i}>{part.text}</span>
-								),
-							)
-						) : (
-							<span className="settings-note">({label(b.type)} changed)</span>
-						))}
-					{b.kind === "moved" && <span>{b.after}</span>}
-					{(b.kind === "retyped" || b.moved) && (
-						<span className="note-diff-note">
-							{b.kind === "retyped" &&
-								` · ${label(b.beforeType ?? "")} → ${label(b.type)}`}
-							{b.moved && " · moved"}
-						</span>
-					)}
-				</div>
+			{diff.blocks.map((change) => (
+				<NoteDiffBlock key={change.id} change={change} />
 			))}
 		</section>
+	);
+}
+
+export function NoteDiffBlock({ change: b }: { change: BlockChange }) {
+	return (
+		<div className="note-diff-block" data-kind={b.kind}>
+			{b.kind === "added" && <ins>{b.after || `(${label(b.type)} added)`}</ins>}
+			{b.kind === "removed" && (
+				<del>{b.before || `(${label(b.type)} removed)`}</del>
+			)}
+			{(b.kind === "changed" || b.kind === "retyped") &&
+				(b.before || b.after ? (
+					wordChanges(b.before, b.after).map((part, i) =>
+						part.kind === "added" ? (
+							// biome-ignore lint/suspicious/noArrayIndexKey: parts have no other identity and never reorder.
+							<ins key={i}>{part.text}</ins>
+						) : part.kind === "removed" ? (
+							// biome-ignore lint/suspicious/noArrayIndexKey: as above.
+							<del key={i}>{part.text}</del>
+						) : (
+							// biome-ignore lint/suspicious/noArrayIndexKey: as above.
+							<span key={i}>{part.text}</span>
+						),
+					)
+				) : (
+					<span className="settings-note">({label(b.type)} changed)</span>
+				))}
+			{b.kind === "moved" && <span>{b.after}</span>}
+			{(b.kind === "retyped" || b.moved) && (
+				<span className="note-diff-note">
+					{b.kind === "retyped" &&
+						` · ${label(b.beforeType ?? "")} → ${label(b.type)}`}
+					{b.moved && " · moved"}
+				</span>
+			)}
+		</div>
 	);
 }

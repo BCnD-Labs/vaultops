@@ -1,4 +1,5 @@
 import { type NoteDiff, wordChanges } from "../core/history/diff";
+import { useVcsWords } from "./useVcsWords";
 
 const label = (type: string) =>
 	({
@@ -14,9 +15,10 @@ const label = (type: string) =>
  * changes listed above.
  */
 export function NoteDiffView({ diff }: { diff: NoteDiff }) {
-	if (diff.same) return <p className="settings-note">No changes.</p>;
+	const words = useVcsWords();
+	if (diff.same) return <p className="settings-note">{words.noChanges}</p>;
 	return (
-		<section className="note-diff" aria-label="Changes">
+		<section className="note-diff" aria-label={words.diff}>
 			{(diff.title ||
 				diff.props.length > 0 ||
 				diff.tagsAdded.length > 0 ||

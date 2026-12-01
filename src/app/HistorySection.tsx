@@ -1,7 +1,13 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+	type VcsNotice,
+	vcsErrorNotice,
+	vcsNotice,
+} from "../core/history/words";
 import type { GitInfo, Host, VcsStatus } from "../host/host";
+import { useVcsWords } from "./useVcsWords";
 
 import { historyChanged } from "./change-dots";
 
@@ -14,11 +20,12 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
  * button that turns them on. Everything stays on this Mac.
  */
 export function HistorySection({ host }: { host: HistoryHost }) {
+	const words = useVcsWords();
 	const [git, setGit] = useState<GitInfo | null>(null);
 	const [status, setStatus] = useState<VcsStatus | null>(null);
 	const [name, setName] = useState("");
 	const [busy, setBusy] = useState(false);
-	const [message, setMessage] = useState<string | null>(null);
+	const [message, setMessage] = useState<VcsNotice | null>(null);
 
 	useEffect(() => {
 		let live = true;
@@ -29,8 +36,7 @@ export function HistorySection({ host }: { host: HistoryHost }) {
 				setStatus(s);
 			},
 			(error: unknown) => {
-				if (live)
-					setMessage(error instanceof Error ? error.message : String(error));
+				if (live) setMessage(vcsErrorNotice(error));
 			},
 		);
 		return () => {
@@ -45,7 +51,7 @@ export function HistorySection({ host }: { host: HistoryHost }) {
 			setStatus(await host.vcs.enable(name));
 			historyChanged();
 		} catch (error) {
-			setMessage(error instanceof Error ? error.message : String(error));
+			setMessage(vcsErrorNotice(error));
 		} finally {
 			setBusy(false);
 		}
@@ -54,10 +60,10 @@ export function HistorySection({ host }: { host: HistoryHost }) {
 	if (!git || !status) {
 		return message ? (
 			<p role="alert" className="notice">
-				{message}
+				{vcsNotice(words, message)}
 			</p>
 		) : (
-			<p className="settings-note">Checking history…</p>
+			<p className="settings-note">Checking {words.history}…</p>
 		);
 	}
 
@@ -66,12 +72,12 @@ export function HistorySection({ host }: { host: HistoryHost }) {
 			return (
 				<div className="settings-row" role="status">
 					<div className="settings-row-text">
-						<span>History is on</span>
+						<span>{words.enabled}</span>
 						<p className="settings-note">
 							Branch {status.branch ?? "(none)"} ·{" "}
 							{status.changes.length === 0
-								? "everything is saved in history"
-								: `${plural(status.changes.length, "file")} changed since the last save point`}
+								? words.committed
+								: `${plural(status.changes.length, "file")} changed since ${words.lastSavePoint}`}
 						</p>
 					</div>
 				</div>
@@ -80,15 +86,15 @@ export function HistorySection({ host }: { host: HistoryHost }) {
 		if (status.otherRepo) {
 			return (
 				<p className="settings-note" role="status">
-					This vault folder already is a git repository made outside VaultOps,
-					so history stays off and VaultOps leaves it alone.
+					This vault folder already is a git repository made outside VaultOps.
+					VaultOps leaves it alone.
 				</p>
 			);
 		}
 		if (!git.found) {
 			return (
 				<p className="settings-note" role="status">
-					History needs git.{" "}
+					{words.needsGit}{" "}
 					{git.needsDeveloperTools
 						? "Install Apple's free developer tools: open Terminal, run xcode-select --install, then reopen VaultOps."
 						: "Install git, then reopen VaultOps."}
@@ -98,14 +104,14 @@ export function HistorySection({ host }: { host: HistoryHost }) {
 		return (
 			<>
 				<p className="settings-note">
-					Keep save points of your notes so you can see what changed and go back
-					to any earlier version. Everything stays on this Mac; nothing is
-					uploaded.
+					Keep {words.savePoints} of your notes so you can see what changed and
+					go back to any earlier version. Everything stays on this Mac; nothing
+					is uploaded.
 				</p>
 				{status.syncedFolder && (
 					<p className="notice" role="note">
 						This vault is in {status.syncedFolder}. Its syncing can damage the
-						history folder; a vault outside cloud folders is safer.
+						{words.vaultFolder}. A vault outside cloud folders is safer.
 					</p>
 				)}
 				<form
@@ -117,7 +123,9 @@ export function HistorySection({ host }: { host: HistoryHost }) {
 				>
 					<div className="settings-row-text">
 						<label htmlFor="history-name">Your name</label>
-						<span className="settings-note">Shown on your save points.</span>
+						<span className="settings-note">
+							Shown on your {words.savePoints}.
+						</span>
 						<Input
 							id="history-name"
 							value={name}
@@ -126,7 +134,7 @@ export function HistorySection({ host }: { host: HistoryHost }) {
 						/>
 					</div>
 					<Button type="submit" disabled={busy || name.trim() === ""}>
-						{busy ? "Turning on…" : "Turn on history"}
+						{busy ? words.enabling : words.enable}
 					</Button>
 				</form>
 			</>
@@ -138,7 +146,7 @@ export function HistorySection({ host }: { host: HistoryHost }) {
 			{body()}
 			{message && (
 				<p role="alert" className="notice">
-					{message}
+					{vcsNotice(words, message)}
 				</p>
 			)}
 		</>

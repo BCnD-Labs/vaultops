@@ -1,4 +1,8 @@
 import { FEATURES, featureSettingKey } from "../core/features/registry";
+import {
+	DEFAULT_VCS_WORD_MODE,
+	historySearchWords,
+} from "../core/history/words";
 import { DATE_FORMATS, type PlaceholderFormats } from "../core/notes/templates";
 import {
 	CHECK_IN_SLOTS,
@@ -411,6 +415,20 @@ const NEW_DEFS = [
  * and keep their shape, so a saved choice loads unchanged.
  */
 export const SETTING_DEFS = [
+	{
+		key: "history.words",
+		section: "history",
+		label: "Words",
+		description: "Choose the words used for version control in your notes.",
+		type: "select",
+		default: DEFAULT_VCS_WORD_MODE,
+		options: [
+			{ value: "plain", label: "Plain" },
+			{ value: "git", label: "Git" },
+		],
+		keywords: ["version control", "git", ...historySearchWords],
+		sparse: true,
+	},
 	{
 		key: "appearance.mode",
 		section: "appearance",

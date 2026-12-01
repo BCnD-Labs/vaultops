@@ -1,12 +1,18 @@
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { SegmentedInput } from "@/components/ui/segmented";
+import {
+	type VcsNotice,
+	vcsErrorNotice,
+	vcsNotice,
+} from "../core/history/words";
 import type { Host, VcsLogEntry, VcsStatus } from "../host/host";
 import { BranchMenu } from "./BranchMenu";
 import { historyChanged } from "./change-dots";
 import { HistoryGraph } from "./HistoryGraph";
 import { MergeReview } from "./MergeReview";
 import { SavePointActions } from "./SavePointActions";
+import { useVcsWords } from "./useVcsWords";
 
 const MODE_KEY = "vaultops:history-view";
 type Mode = "list" | "graph";
@@ -55,10 +61,11 @@ export function HistoryScreen({
 	/** The vault's files changed (another branch): read the vault and open notes again. */
 	onSwitched?: () => void;
 }) {
+	const words = useVcsWords();
 	const [status, setStatus] = useState<VcsStatus | null>(null);
 	const [entries, setEntries] = useState<VcsLogEntry[]>([]);
 	const [hasMore, setHasMore] = useState(false);
-	const [error, setError] = useState<string | null>(null);
+	const [error, setError] = useState<VcsNotice | null>(null);
 	const [loading, setLoading] = useState(true);
 	const [mode, setMode] = useState<Mode>(loadMode);
 	/** The branch being merged in, while its review is open. */
@@ -86,7 +93,7 @@ export function HistoryScreen({
 				);
 				setHasMore(page.hasMore);
 			} catch (e) {
-				setError(e instanceof Error ? e.message : String(e));
+				setError(vcsErrorNotice(e));
 			} finally {
 				setLoading(false);
 			}
@@ -99,19 +106,19 @@ export function HistoryScreen({
 	}, [load]);
 
 	return (
-		<section className="history-screen" aria-label="History">
-			<h2>History</h2>
+		<section className="history-screen" aria-label={words.historyTitle}>
+			<h2>{words.historyTitle}</h2>
 			{error && (
 				<p role="alert" className="notice">
-					{error}
+					{vcsNotice(words, error)}
 				</p>
 			)}
 			{status && !status.enabled && (
 				<p className="settings-note">
-					History is off for this vault.{" "}
+					{words.disabled} for this vault.{" "}
 					{onOpenSettings && (
 						<Button variant="link" size="sm" onClick={onOpenSettings}>
-							Turn it on in Settings
+							{words.enableInSettings}
 						</Button>
 					)}
 				</p>
@@ -130,11 +137,11 @@ export function HistoryScreen({
 								}}
 								onMerge={setMerging}
 							/>{" "}
-							{plural(entries.length, "save point")}
+							{words.countSavePoints(entries.length)}
 							{hasMore ? " shown" : ""}
 						</p>
 						<SegmentedInput
-							label="History view"
+							label={`${words.historyTitle} view`}
 							clearable={false}
 							options={[
 								{ value: "list", label: "List" },
@@ -172,15 +179,18 @@ export function HistoryScreen({
 					)}
 					{!merging && status.merging && (
 						<p role="alert" className="notice">
-							A merge was left unfinished.{" "}
+							{words.merge.unfinished}{" "}
 							<Button
 								variant="outline"
 								size="sm"
 								onClick={() =>
-									void host.vcs.mergeAbort().then(() => {
-										void load(0);
-										onSwitched?.();
-									})
+									void host.vcs.mergeAbort().then(
+										() => {
+											void load(0);
+											onSwitched?.();
+										},
+										(error) => setError(vcsErrorNotice(error)),
+									)
 								}
 							>
 								Cancel it
@@ -191,13 +201,13 @@ export function HistoryScreen({
 					<ol className="history-list" hidden={mode === "graph"}>
 						<li
 							className="history-row history-unsaved"
-							aria-label="Unsaved changes"
+							aria-label={words.unsavedChangesTitle}
 						>
 							<span className="history-dot" aria-hidden="true" />
 							<span className="history-subject">
 								{status.changes.length === 0
-									? "No unsaved changes"
-									: `Unsaved changes (${plural(status.changes.length, "file")})`}
+									? `No ${words.unsavedChanges}`
+									: `${words.unsavedChangesTitle} (${plural(status.changes.length, "file")})`}
 							</span>
 						</li>
 						{entries.map((entry) => (
@@ -229,12 +239,14 @@ export function HistoryScreen({
 							disabled={loading}
 							onClick={() => void load(entries.length)}
 						>
-							{loading ? "Loading…" : "Load older save points"}
+							{loading ? "Loading…" : `Load older ${words.savePoints}`}
 						</Button>
 					)}
 				</>
 			)}
-			{loading && !status && <p className="settings-note">Loading history…</p>}
+			{loading && !status && (
+				<p className="settings-note">Loading {words.history}…</p>
+			)}
 		</section>
 	);
 }

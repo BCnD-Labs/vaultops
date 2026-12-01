@@ -20,6 +20,7 @@ import { type CommandContext, filterCommands, groupCommands } from "./commands";
 import type { NoteRow } from "./session";
 import { commandMatches, isMacPlatform } from "./shortcuts";
 import { useFeatures } from "./useFeature";
+import { useVcsWords } from "./useVcsWords";
 
 /** The commands the bar always has, by name (the reading command needs a note). */
 export const COMMAND_ACTIONS = [
@@ -106,6 +107,7 @@ export function CommandBar({
 	onOpenResource?: (noteId: string) => void;
 }) {
 	const features = useFeatures();
+	const words = useVcsWords();
 	const [open, setOpen] = useState(false);
 	const [query, setQuery] = useState("");
 	const returnFocus = useRef<HTMLElement | null>(null);
@@ -298,22 +300,22 @@ export function CommandBar({
 							onPick={(type) => closeAnd(() => onNewOfType(type))}
 						/>
 					)}
-					{groupCommands(filterCommands(query, context, features.state)).map(
-						(entry) => (
-							<CommandGroup key={entry.group} heading={entry.group}>
-								{entry.commands.map((command) => (
-									<CommandItem
-										key={command.id}
-										value={command.label}
-										disabled={command.needsWrite === true && !writable}
-										onSelect={() => closeAnd(() => command.run(context))}
-									>
-										<command.icon aria-hidden="true" /> {command.label}
-									</CommandItem>
-								))}
-							</CommandGroup>
-						),
-					)}
+					{groupCommands(
+						filterCommands(query, context, features.state, words),
+					).map((entry) => (
+						<CommandGroup key={entry.group} heading={entry.group}>
+							{entry.commands.map((command) => (
+								<CommandItem
+									key={command.id}
+									value={command.label}
+									disabled={command.needsWrite === true && !writable}
+									onSelect={() => closeAnd(() => command.run(context))}
+								>
+									<command.icon aria-hidden="true" /> {command.label}
+								</CommandItem>
+							))}
+						</CommandGroup>
+					))}
 				</CommandList>
 			</CommandDialog>
 		</>

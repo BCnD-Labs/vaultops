@@ -7,7 +7,13 @@ import {
 	PopoverTrigger,
 } from "@/components/ui/popover";
 import { restoreVaultTo } from "../core/history/restore-vault";
+import {
+	type VcsNotice,
+	vcsErrorNotice,
+	vcsNotice,
+} from "../core/history/words";
 import type { Host, VcsLogEntry } from "../host/host";
+import { useVcsWords } from "./useVcsWords";
 
 type ActionsHost = Pick<Host, "vcs" | "kindOf" | "makeFolder" | "move">;
 
@@ -39,11 +45,12 @@ export function SavePointActions({
 	/** The vault's files changed: read them again. */
 	onChanged: (message: string) => void;
 }) {
+	const words = useVcsWords();
 	const [open, setOpen] = useState(false);
 	const [confirming, setConfirming] = useState(false);
 	const [trashNewer, setTrashNewer] = useState(false);
 	const [busy, setBusy] = useState(false);
-	const [error, setError] = useState<string | null>(null);
+	const [error, setError] = useState<VcsNotice | null>(null);
 
 	const run = async (action: () => Promise<string>) => {
 		setBusy(true);
@@ -58,7 +65,7 @@ export function SavePointActions({
 			setConfirming(false);
 			onChanged(message);
 		} catch (e) {
-			setError(e instanceof Error ? e.message : String(e));
+			setError(vcsErrorNotice(e));
 		} finally {
 			setBusy(false);
 		}
@@ -91,7 +98,7 @@ export function SavePointActions({
 							size="sm"
 							onClick={() => setConfirming(true)}
 						>
-							Restore vault to this save point…
+							Restore vault to this {words.savePoint}…
 						</Button>
 						<Button
 							variant="ghost"
@@ -99,17 +106,17 @@ export function SavePointActions({
 							disabled={busy || entry.parents.length !== 1}
 							title={
 								entry.parents.length !== 1
-									? "A merge or the first save point can't be undone on its own"
+									? `A merge or the first ${words.savePoint} can't be ${words.revertVerb} on its own`
 									: undefined
 							}
 							onClick={() =>
 								void run(async () => {
 									await host.vcs.undoSavePoint(entry.id);
-									return `Undid "${entry.subject}".`;
+									return words.reverted(entry.subject);
 								})
 							}
 						>
-							Undo this save point
+							{words.revert}
 						</Button>
 					</>
 				) : (
@@ -134,7 +141,7 @@ export function SavePointActions({
 					>
 						<p>
 							Every note that existed on {when(entry.date)} goes back to how it
-							was then. Your current version is kept in history first.
+							was then. Your current version is {words.preserved} first.
 						</p>
 						<label className="restore-trash">
 							<input
@@ -145,13 +152,13 @@ export function SavePointActions({
 							Also move notes created after it to the trash
 						</label>
 						<Button type="submit" size="sm" disabled={busy}>
-							{busy ? "Restoring…" : "Restore vault"}
+							{busy ? words.restore.loading : words.restore.vault}
 						</Button>
 					</form>
 				)}
 				{error && (
 					<p role="alert" className="notice">
-						{error}
+						{vcsNotice(words, error)}
 					</p>
 				)}
 			</PopoverContent>

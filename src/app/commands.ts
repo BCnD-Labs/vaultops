@@ -14,6 +14,11 @@ import {
 	Trash2,
 } from "lucide-react";
 import { type FeatureState, isEnabled } from "../core/features/registry";
+import {
+	historySearchWords,
+	type VcsWords,
+	vcsWords,
+} from "../core/history/words";
 
 /** The groups the command list is divided into, in the order they appear. */
 export const COMMAND_GROUPS = ["Create", "View", "Go to"] as const;
@@ -200,10 +205,10 @@ export const COMMANDS: Command[] = [
 	},
 	{
 		id: "open-history",
-		label: "Open History",
+		label: vcsWords().openHistory,
 		group: "Go to",
 		icon: History,
-		keywords: ["save points", "versions", "log", "commits", "git"],
+		keywords: [...historySearchWords, "versions", "git"],
 		run: (c) => c.onNavigate("history"),
 	},
 	{
@@ -216,26 +221,36 @@ export const COMMANDS: Command[] = [
 	},
 ];
 
+/** Command labels shared by the palette and commands attached to note buttons. */
+export function commandsWithVcsWords(words: VcsWords): Command[] {
+	return COMMANDS.map((command) =>
+		command.id === "open-history"
+			? { ...command, label: words.openHistory }
+			: command,
+	);
+}
+
 /** The commands that can run now and match what was typed (all of them for nothing). */
 export function filterCommands(
 	query: string,
 	context: CommandContext,
 	features: FeatureState = {},
+	words: VcsWords = vcsWords(),
 ): Command[] {
 	const q = query.trim().toLowerCase();
-	return [...COMMANDS, ...(context.workspaceCommands ?? [])].filter(
-		(command) => {
-			if (command.feature && !isEnabled(command.feature, features))
-				return false;
-			if (command.available && !command.available(context)) return false;
-			if (q === "") return true;
-			return (
-				command.label.toLowerCase().includes(q) ||
-				command.group.toLowerCase().startsWith(q) ||
-				command.keywords.some((word) => word.toLowerCase().startsWith(q))
-			);
-		},
-	);
+	return [
+		...commandsWithVcsWords(words),
+		...(context.workspaceCommands ?? []),
+	].filter((command) => {
+		if (command.feature && !isEnabled(command.feature, features)) return false;
+		if (command.available && !command.available(context)) return false;
+		if (q === "") return true;
+		return (
+			command.label.toLowerCase().includes(q) ||
+			command.group.toLowerCase().startsWith(q) ||
+			command.keywords.some((word) => word.toLowerCase().startsWith(q))
+		);
+	});
 }
 
 /** Commands under their group, groups in `COMMAND_GROUPS` order, empty groups left out. */

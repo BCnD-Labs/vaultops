@@ -6,6 +6,8 @@ import { FloatingWindow } from "@/components/ui/floating-editor";
 import { MemoryHost } from "../host/memory-host";
 import { loadColors, toHex } from "../ui/appearance";
 import { loadThemeChoice, themes } from "../ui/themes";
+import { ChangesPanel } from "./ChangesPanel";
+import { HistoryScreen } from "./HistoryScreen";
 import { SettingsDialog, SettingsScreen } from "./SettingsScreen";
 import { settings } from "./settings";
 
@@ -21,6 +23,7 @@ afterEach(() => {
 	cleanup();
 	settings.set("appearance.accent", "");
 	settings.set("appearance.mode", "system");
+	settings.reset("history.words");
 	localStorage.clear();
 	document.documentElement.removeAttribute("style");
 	document.documentElement.removeAttribute("data-mode");
@@ -575,4 +578,43 @@ it("notes an accent that is adjusted for the current mode, and only then", async
 		target: { value: toHex(37, 99, 235) },
 	});
 	expect(screen.queryByText(/so a lighter shade is used here/)).toBeNull();
+});
+
+it("switches the vocabulary in open notes screens and remembers the choice", async () => {
+	const user = userEvent.setup();
+	const host = new MemoryHost();
+	await host.vcs.enable("Sam");
+	await host.writeTextAtomic("Example.vnote", "uncommitted");
+	render(
+		<>
+			<SettingsScreen host={host} initialSection="history" />
+			<HistoryScreen host={host} />
+			<ChangesPanel
+				host={host}
+				flush={async () => true}
+				onFilesChanged={() => {}}
+			/>
+		</>,
+	);
+
+	const plain = screen.getByRole("radio", { name: "Plain" });
+	expect(plain.getAttribute("aria-checked")).toBe("true");
+	await screen.findByText("Unsaved changes (1 file)");
+	await user.click(screen.getByRole("radio", { name: "Git" }));
+
+	expect(await screen.findByRole("heading", { name: "Log" })).toBeTruthy();
+	expect(screen.getByText("Uncommitted changes (1 file)")).toBeTruthy();
+	expect(screen.getByText("1 commit")).toBeTruthy();
+	expect(
+		screen.getByRole("checkbox", { name: "Stage Example.vnote" }),
+	).toBeTruthy();
+	expect(screen.getByRole("button", { name: "Commit (1 of 1)" })).toBeTruthy();
+	expect(
+		JSON.parse(localStorage.getItem("vaultops.settings") ?? "{}"),
+	).toMatchObject({
+		"history.words": "git",
+	});
+
+	await user.click(plain);
+	expect(screen.getByText("Unsaved changes (1 file)")).toBeTruthy();
 });

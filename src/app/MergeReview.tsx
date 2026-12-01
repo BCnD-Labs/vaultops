@@ -2,7 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { type MergeReport, runBranchMerge } from "../core/history/merge-run";
+import {
+	type VcsNotice,
+	vcsErrorNotice,
+	vcsNotice,
+} from "../core/history/words";
 import type { Host } from "../host/host";
+import { useVcsWords } from "./useVcsWords";
 
 type MergeHost = Pick<
 	Host,
@@ -31,8 +37,9 @@ export function MergeReview({
 	/** The merge ended; `filesChanged` when the vault's files are different now. */
 	onDone: (filesChanged: boolean) => void;
 }) {
+	const words = useVcsWords();
 	const [report, setReport] = useState<MergeReport | null>(null);
-	const [error, setError] = useState<string | null>(null);
+	const [error, setError] = useState<VcsNotice | null>(null);
 	const [busy, setBusy] = useState(true);
 	const [message, setMessage] = useState(
 		`Merged ${branch} into ${current ?? "this branch"}`,
@@ -52,7 +59,7 @@ export function MergeReview({
 				}
 				setReport(await runBranchMerge(host, branch));
 			} catch (e) {
-				setError(e instanceof Error ? e.message : String(e));
+				setError(vcsErrorNotice(e));
 			} finally {
 				setBusy(false);
 			}
@@ -67,7 +74,7 @@ export function MergeReview({
 			else await host.vcs.mergeAbort();
 			onDone(true);
 		} catch (e) {
-			setError(e instanceof Error ? e.message : String(e));
+			setError(vcsErrorNotice(e));
 			setBusy(false);
 		}
 	};
@@ -78,14 +85,14 @@ export function MergeReview({
 	);
 
 	return (
-		<section className="merge-review" aria-label="Merge">
-			<h3>
-				Merge {branch} into {current ?? "this branch"}
-			</h3>
-			{busy && !report && <p className="settings-note">Merging…</p>}
+		<section className="merge-review" aria-label={words.merge.label}>
+			<h3>{words.merge.into(branch, current)}</h3>
+			{busy && !report && (
+				<p className="settings-note">{words.merge.loading}</p>
+			)}
 			{error && (
 				<p role="alert" className="notice">
-					{error}
+					{vcsNotice(words, error)}
 				</p>
 			)}
 			{error && !report && (
@@ -137,12 +144,12 @@ export function MergeReview({
 						}}
 					>
 						<Input
-							aria-label="Merge description"
+							aria-label={words.mergeDescription}
 							value={message}
 							onChange={(e) => setMessage(e.target.value)}
 						/>
 						<Button type="submit" size="sm" disabled={busy}>
-							Finish merge
+							{words.merge.finish}
 						</Button>
 						<Button
 							type="button"
@@ -151,7 +158,7 @@ export function MergeReview({
 							disabled={busy}
 							onClick={() => void end(false)}
 						>
-							Cancel merge
+							{words.merge.cancel}
 						</Button>
 					</form>
 				</>

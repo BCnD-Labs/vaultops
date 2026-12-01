@@ -1,4 +1,5 @@
 import { expect, it, vi } from "vitest";
+import { vcsWords } from "../core/history/words";
 import {
 	COMMAND_GROUPS,
 	COMMANDS,
@@ -115,3 +116,17 @@ it("offers the canvas template picker only when the context can open it", () => 
 	match[0]?.run(c);
 	expect(onNewCanvasFromTemplate).toHaveBeenCalledOnce();
 });
+
+it.each(["history", "log", "save points", "commits"])(
+	"finds the version-control command with %s in both modes",
+	(query) => {
+		const c = context();
+		expect(filterCommands(query, c).map((command) => command.label)).toEqual([
+			"Open History",
+		]);
+		const results = filterCommands(query, c, {}, vcsWords("git"));
+		expect(results.map((command) => command.label)).toEqual(["Open Log"]);
+		results[0]?.run(c);
+		expect(c.onNavigate).toHaveBeenCalledWith("history");
+	},
+);

@@ -2,6 +2,7 @@ import type { Editor } from "@tiptap/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { type VcsNotice, vcsErrorNotice } from "../core/history/words";
 import type { LinkRef } from "../core/links/links";
 import {
 	type Block,
@@ -96,7 +97,11 @@ import { CanvasPane } from "./CanvasPane";
 import { CanvasTemplateDialog } from "./CanvasTemplateDialog";
 import { lastCanvas } from "./canvas-layout";
 import { ChangedPaths, useChangedPaths } from "./change-dots";
-import { COMMANDS, type CommandContext, filterCommands } from "./commands";
+import {
+	type CommandContext,
+	commandsWithVcsWords,
+	filterCommands,
+} from "./commands";
 import { FloatingNotes } from "./FloatingNotes";
 import { FolderPickerDialog, VAULT_ROOT } from "./FolderPickerDialog";
 import { linkedFrom } from "./LinkedFromPanel";
@@ -146,6 +151,7 @@ import { useTemplatePrompt } from "./TemplatePromptDialog";
 import { browserTabs, pruneTabs } from "./tabs";
 import { useFeatures } from "./useFeature";
 import { UNSAVED_NOTE_MESSAGE } from "./useNoteSession";
+import { useVcsWords } from "./useVcsWords";
 import {
 	type BlockMoveResult,
 	type PaneView,
@@ -162,6 +168,7 @@ export function App({ host }: { host: Host }) {
 	// Features switched off in Settings > Features: only the ways to create or
 	// open them are hidden. Existing canvases, database blocks and math still open.
 	const features = useFeatures();
+	const words = useVcsWords();
 	const templatesOn = features.isEnabled("templates");
 	const resourcesOn = features.isEnabled("resources");
 	const canvasOn = features.isEnabled("canvas");
@@ -1559,7 +1566,7 @@ export function App({ host }: { host: Host }) {
 		path: string,
 		build: (current: Note | null) => Note,
 		label: string,
-	): Promise<string | null> => {
+	): Promise<VcsNotice | null> => {
 		try {
 			if (!(await ws.flushAll()))
 				return "A note couldn't be saved to disk, so nothing was changed.";
@@ -1585,7 +1592,7 @@ export function App({ host }: { host: Host }) {
 					await reloadPane(pane);
 			return null;
 		} catch (e) {
-			return e instanceof Error ? e.message : String(e);
+			return vcsErrorNotice(e);
 		}
 	};
 
@@ -1909,11 +1916,11 @@ export function App({ host }: { host: Host }) {
 				: undefined,
 		};
 		const available = new Set(
-			filterCommands("", context, features.state)
+			filterCommands("", context, features.state, words)
 				.filter((command) => !command.needsWrite || (writable && !busy))
 				.map((command) => command.id),
 		);
-		const commands = COMMANDS.filter(
+		const commands = commandsWithVcsWords(words).filter(
 			(command) =>
 				!command.id.startsWith("focus-") &&
 				![

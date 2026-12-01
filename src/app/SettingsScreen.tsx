@@ -52,6 +52,7 @@ import { ShortcutsList } from "./ShortcutsSection";
 import { SETTING_DEFS, settings } from "./settings";
 import { TextSizeSettings } from "./TextSizeSettings";
 import { type UpdateHost, UpdateSection } from "./UpdateSection";
+import { useVcsWords } from "./useVcsWords";
 
 type Def = SettingDef;
 const ALL_DEFS: readonly SettingDef[] = SETTING_DEFS;
@@ -260,6 +261,7 @@ export function SettingsScreen({
 	/** The section shown first. */
 	initialSection?: string;
 }) {
+	const words = useVcsWords();
 	const root = document.documentElement;
 	const [, rerender] = useReducer((n: number) => n + 1, 0);
 	const [active, setActive] = useState(initialSection);
@@ -426,7 +428,7 @@ export function SettingsScreen({
 					</Group>
 				)}
 				{id === "history" && (
-					<Group title="Save points">
+					<Group title={words.savePointsTitle}>
 						<HistorySection host={host} />
 					</Group>
 				)}

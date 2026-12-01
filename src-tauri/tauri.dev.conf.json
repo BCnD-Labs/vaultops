@@ -1,0 +1,17 @@
+{
+	"$schema": "https://schema.tauri.app/config/2",
+	"productName": "VaultOps Dev",
+	"identifier": "com.bcndlabs.vaultops.dev",
+	"app": {
+		"windows": [
+			{
+				"title": "VaultOps Dev",
+				"width": 1200,
+				"height": 800,
+				"minWidth": 600,
+				"minHeight": 400,
+				"dragDropEnabled": false
+			}
+		]
+	}
+}

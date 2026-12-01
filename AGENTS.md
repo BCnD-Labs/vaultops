@@ -24,6 +24,8 @@ npm run check          # typecheck + lint + tests (TypeScript)
 npm test               # tests only
 npm run format         # auto-fix formatting and lint where possible
 npm run open           # Mac only: update to main and open the app (file watcher off)
+npm run dev-app        # "VaultOps Dev": same code, its own settings and last vault, for testing
+npm run test-vault     # make ~/VaultOps Test Vault with sample notes (never overwrites)
 npm run mac-check      # Mac only: npm run check plus the Rust checks (run before releases)
 
 cd src-tauri

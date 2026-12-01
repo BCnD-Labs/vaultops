@@ -2,7 +2,7 @@ import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { BlockDesign, DesignSection } from "../core/notes/block-designs";
-import { NoteIconPicker } from "./NoteIconPicker";
+import { CustomBlockStyleEditor } from "./CustomBlockStyleEditor";
 
 export function BlockDesignEditor({
 	design,
@@ -15,7 +15,7 @@ export function BlockDesignEditor({
 	onChange: (next: BlockDesign) => void;
 	onRename: () => void;
 }) {
-	const { icon, sections } = design;
+	const { sections } = design;
 	const setSections = (next: DesignSection[]) =>
 		onChange({ ...design, sections: next });
 	const update = (id: string, changes: Partial<DesignSection>) =>
@@ -33,22 +33,13 @@ export function BlockDesignEditor({
 	};
 	return (
 		<>
-			<div className="tpl-actions">
-				<NoteIconPicker
-					label="Block design icon"
-					icon={icon}
-					onChange={
-						editable
-							? (value) => onChange({ ...design, icon: value ?? undefined })
-							: undefined
-					}
-				/>
-				{editable && (
+			{editable && (
+				<div className="tpl-actions">
 					<Button size="sm" variant="outline" onClick={onRename}>
 						Rename
 					</Button>
-				)}
-			</div>
+				</div>
+			)}
 			<fieldset className="flex flex-col gap-2" disabled={!editable}>
 				<legend className="font-medium">Sections</legend>
 				{sections.length === 0 && (
@@ -123,6 +114,13 @@ export function BlockDesignEditor({
 					</Button>
 				)}
 			</fieldset>
+			<CustomBlockStyleEditor
+				name={design.name}
+				sections={sections}
+				value={design}
+				editable={editable}
+				onChange={(appearance) => onChange({ ...design, ...appearance })}
+			/>
 		</>
 	);
 }

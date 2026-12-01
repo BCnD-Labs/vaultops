@@ -1,0 +1,50 @@
+.cb-style-editor {
+	min-width: 0;
+	display: grid;
+	gap: var(--space-3);
+}
+
+.cb-style-previews {
+	position: sticky;
+	top: 0;
+	z-index: 1;
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--space-2);
+	background: var(--background);
+}
+
+.cb-style-preview {
+	box-sizing: border-box;
+	min-width: 0;
+	max-height: 12rem;
+	overflow: auto;
+	contain: paint;
+	padding: var(--space-2);
+	border: var(--border-width) solid var(--line);
+	border-radius: var(--radius-control);
+	color-scheme: light;
+	--background: Canvas;
+	--foreground: CanvasText;
+	--border: color-mix(in srgb, CanvasText 20%, Canvas);
+	--line: var(--border);
+	--muted-foreground: color-mix(in srgb, CanvasText 70%, Canvas);
+	--tone-text-mix: 45%;
+	background: var(--background);
+	color: var(--foreground);
+	font: var(--editor-font-size) / var(--editor-line-height) var(--font-editor);
+	overflow-wrap: anywhere;
+}
+
+.cb-style-preview[data-preview-mode="dark"] {
+	color-scheme: dark;
+	--tone-text-mix: 65%;
+}
+
+.cb-style-preview .toggle-content > * {
+	margin: 0;
+}
+
+.cb-style-preview .toggle-content > * + * {
+	margin-top: 0.4rem;
+}

@@ -18,6 +18,8 @@ sources:
   - src/editor/task-block.ts
   - src/editor/date-chip.tsx
   - src/editor/custom-block.tsx
+  - src/app/CustomBlockStyleEditor.tsx
+  - src/app/TemplateManager.tsx
   - docs/note-format-additions.md
 ---
 
@@ -109,12 +111,34 @@ that shows while a section is empty) or ordinary blocks, like a callout.
 - You can drag ordinary blocks into and out of its sections.
 - Section titles stay out of the Outline and the table of contents.
 
-> **Note:** There's no way to add a custom block from the slash menu yet, and
-> custom blocks use a plain built-in look for now. Notes that already contain
-> one show and edit it as described above.
+### Design a custom block
+
+1. Open **Template manager** from the command bar and select **Blocks**.
+2. Choose **New block design**, or select a design to edit. Use **Add section**
+   to give it collapsible headings and optional hints.
+3. Use **Style** to set the border, background, corners, padding, font size,
+   title colour and icon. The **Light** and **Dark** previews update as you edit.
+4. Click **Save**. In a note, type `/` and search for the design by name to
+   insert a copy. Changes to the saved design apply to future inserts.
+
+### Use your own CSS
+
+1. Open **Advanced** in the style editor.
+2. Enter CSS declarations such as `font-weight: 600;` in the **Base CSS** box
+   for the part you want to style. Add overrides in its **Dark mode CSS** box.
+3. Read any **ignored** messages beneath the box. They show which declarations
+   VaultOps skipped and why. Remove selectors, braces and at-rules before saving.
+
+### Restyle one copy in a note
+
+1. Open **Custom block actions** from the block's title bar and choose
+   **Edit style**.
+2. Adjust the style and click **Apply**. Each inserted block has its own style.
+3. Press `⌘Z` to undo the entire style change.
 
 ## Related
 
 - [Slash menu](slash-menu.md)
 - [Working with blocks](working-with-blocks.md)
 - [Formatting text](formatting.md)
+- [Templates](../organising/templates.md)

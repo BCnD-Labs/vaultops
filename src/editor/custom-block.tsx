@@ -9,16 +9,30 @@ import {
 	ReactNodeViewRenderer,
 } from "@tiptap/react";
 import { Ellipsis, PanelsTopLeft } from "lucide-react";
+import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import {
+	Dialog,
+	DialogClose,
+	DialogContent,
+	DialogFooter,
+	DialogTitle,
+} from "@/components/ui/dialog";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
 	DropdownMenuItem,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+	CustomBlockStyleEditor,
+	type StylePreviewSection,
+} from "../app/CustomBlockStyleEditor";
 import { ICON_BY_NAME } from "../app/iconCatalog";
 import {
 	applyCustomBlockStyle,
+	type CustomBlockAppearance,
+	validCustomBlockAppearance,
 	validCustomBlockCss,
 	validCustomBlockStyle,
 } from "../core/notes/custom-block-attrs";
@@ -44,6 +58,9 @@ function jsonAttribute(name: string, valid: (value: unknown) => boolean) {
 
 function CustomBlockView({ editor, node, getPos }: NodeViewProps) {
 	const { id, name, icon, style, css } = node.attrs;
+	const [draft, setDraft] = useState<CustomBlockAppearance | null>(null);
+	const actions = useRef<HTMLButtonElement>(null);
+	const appliedStyle = useRef(false);
 	const Icon =
 		(typeof icon === "string" ? ICON_BY_NAME.get(icon) : undefined) ??
 		PanelsTopLeft;
@@ -51,6 +68,42 @@ function CustomBlockView({ editor, node, getPos }: NodeViewProps) {
 	const stylesheet =
 		typeof id === "string" ? applyCustomBlockStyle(id, style, css) : undefined;
 	const sectioned = node.firstChild?.type.name === "customSection";
+	const sections: StylePreviewSection[] = [];
+	if (draft && sectioned) {
+		node.forEach((section, offset) => {
+			sections.push({
+				id: section.attrs.id ?? String(offset),
+				title: section.firstChild?.textContent ?? "",
+			});
+		});
+	}
+
+	const applyStyle = () => {
+		if (!draft || !validCustomBlockAppearance(draft) || !editor.isEditable)
+			return;
+		const pos = getPos();
+		const { state, view } = editor;
+		const block = pos === undefined ? null : state.doc.nodeAt(pos);
+		if (
+			pos === undefined ||
+			block?.type.name !== "customBlock" ||
+			block.attrs.id !== id
+		)
+			return;
+		const tr = closeHistory(state.tr);
+		for (const key of ["icon", "style", "css"] as const) {
+			const next = draft[key] ?? null;
+			if (JSON.stringify(block.attrs[key]) !== JSON.stringify(next)) {
+				tr.setNodeAttribute(pos, key, next);
+			}
+		}
+		if (tr.docChanged) {
+			view.dispatch(tr);
+			view.dispatch(closeHistory(editor.state.tr));
+			appliedStyle.current = true;
+		}
+		setDraft(null);
+	};
 
 	const addSection = () => {
 		const pos = getPos();
@@ -108,13 +161,16 @@ function CustomBlockView({ editor, node, getPos }: NodeViewProps) {
 	return (
 		<NodeViewWrapper className="custom-block" data-custom-block={id}>
 			{stylesheet && <style contentEditable={false}>{stylesheet}</style>}
-			<div className="cb-title" contentEditable={false}>
-				<Icon size={16} aria-hidden="true" />
-				<span>{title}</span>
+			<div className="cb-titlebar" contentEditable={false}>
+				<div className="cb-title">
+					<Icon size={16} aria-hidden="true" />
+					<span>{title}</span>
+				</div>
 				{editor.isEditable && (
 					<DropdownMenu modal={false}>
 						<DropdownMenuTrigger asChild>
 							<Button
+								ref={actions}
 								type="button"
 								variant="ghost"
 								size="icon-sm"
@@ -127,6 +183,17 @@ function CustomBlockView({ editor, node, getPos }: NodeViewProps) {
 							align="end"
 							onCloseAutoFocus={(event) => event.preventDefault()}
 						>
+							<DropdownMenuItem
+								onSelect={() =>
+									setDraft({
+										icon: icon ?? undefined,
+										style: style ?? undefined,
+										css: css ?? undefined,
+									})
+								}
+							>
+								Edit style
+							</DropdownMenuItem>
 							<DropdownMenuItem onSelect={addSection}>
 								Add section
 							</DropdownMenuItem>
@@ -148,6 +215,46 @@ function CustomBlockView({ editor, node, getPos }: NodeViewProps) {
 				>
 					Add text
 				</Button>
+			)}
+			{draft && (
+				<Dialog open onOpenChange={(open) => !open && setDraft(null)}>
+					<DialogContent
+						className="max-w-xl"
+						aria-describedby={undefined}
+						onCloseAutoFocus={(event) => {
+							event.preventDefault();
+							if (appliedStyle.current && !editor.isDestroyed)
+								editor.view.focus();
+							else actions.current?.focus();
+							appliedStyle.current = false;
+						}}
+					>
+						<DialogTitle>Edit style</DialogTitle>
+						<CustomBlockStyleEditor
+							name={title}
+							sections={sections}
+							value={draft}
+							editable={editor.isEditable}
+							onChange={setDraft}
+						/>
+						<DialogFooter>
+							<DialogClose asChild>
+								<Button type="button" variant="outline">
+									Cancel
+								</Button>
+							</DialogClose>
+							<Button
+								type="button"
+								disabled={
+									!editor.isEditable || !validCustomBlockAppearance(draft)
+								}
+								onClick={applyStyle}
+							>
+								Apply
+							</Button>
+						</DialogFooter>
+					</DialogContent>
+				</Dialog>
 			)}
 		</NodeViewWrapper>
 	);

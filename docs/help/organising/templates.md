@@ -87,6 +87,7 @@ you keep working in your notes.
 - **Folder rules**: the folders that use this template.
 - **Preview template**: fill in sample answers and see the title and text
   update. **Preview context** picks a note to preview against.
+- **Blocks**: design and style reusable [custom blocks](../editor/text-blocks.md#custom-blocks).
 
 Deleting a template or folder moves it to the vault's recovery folder; it is
 never erased.

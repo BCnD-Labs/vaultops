@@ -90,6 +90,82 @@ async function menu(trigger: HTMLElement, action: string) {
 	fireEvent.click(await screen.findByRole("menuitem", { name: action }));
 }
 
+it("previews both modes and applies one undoable style change to one block", async () => {
+	const editor = open();
+	const before = editor.getJSON();
+	const [actions] = await screen.findAllByRole("button", {
+		name: "Custom block actions",
+	});
+	if (!actions) throw new Error("missing custom block menu");
+	await menu(actions, "Edit style");
+	const dialog = within(
+		await screen.findByRole("dialog", { name: "Edit style" }),
+	);
+	const padding = dialog.getByRole("spinbutton", { name: "Padding (px)" });
+	fireEvent.change(padding, { target: { value: "14" } });
+	const light = dialog.getByRole("region", { name: "Light preview" });
+	const dark = dialog.getByRole("region", { name: "Dark preview" });
+	expect(within(light).getAllByText("Sample text")).toHaveLength(2);
+	expect(within(dark).getByRole("heading", { name: "Evidence" })).toBeTruthy();
+	expect(light.querySelector("style")?.textContent).toContain("padding: 14px");
+	expect(dark.querySelector("style")?.textContent).toContain("padding: 14px");
+	expect(light.querySelector("style")?.textContent).not.toContain(".cb-title");
+	expect(dark.querySelector("style")?.textContent).toContain(".cb-title");
+
+	fireEvent.click(dialog.getByRole("button", { name: "Advanced" }));
+	const bodyCss = dialog.getByRole("textbox", {
+		name: "Section body dark mode CSS",
+	});
+	const warnings = document.getElementById(
+		bodyCss.getAttribute("aria-describedby") ?? "",
+	);
+	if (!warnings) throw new Error("missing CSS diagnostics");
+	fireEvent.change(bodyCss, { target: { value: ".other { color: red; }" } });
+	expect(warnings.textContent).toContain("ignored: .other");
+	const apply = dialog.getByRole<HTMLButtonElement>("button", {
+		name: "Apply",
+	});
+	expect(apply.disabled).toBe(true);
+	fireEvent.change(bodyCss, {
+		target: { value: "position: fixed; font-style: italic" },
+	});
+	expect(warnings.textContent).toContain("ignored: position: fixed");
+	expect(dark.querySelector("style")?.textContent).toContain(
+		"font-style: italic",
+	);
+	expect(dark.querySelector("style")?.textContent).not.toContain(
+		"position: fixed",
+	);
+	expect(light.querySelector("style")?.textContent).not.toContain(
+		"font-style: italic",
+	);
+	expect(editor.getJSON()).toEqual(before);
+
+	const updates = vi.fn();
+	editor.on("update", updates);
+	fireEvent.click(apply);
+	expect(updates).toHaveBeenCalledTimes(1);
+	await waitFor(() => expect(document.activeElement).toBe(editor.view.dom));
+	const after = editor.getJSON();
+	expect(
+		editor.state.doc.nodeAt(position(editor, "outline"))?.attrs,
+	).toMatchObject({
+		style: { padding: 14 },
+		css: { dark: { body: "position: fixed; font-style: italic" } },
+	});
+	expect(docToBlocks(after).filter(({ id }) => id !== "outline")).toEqual(
+		docToBlocks(before).filter(({ id }) => id !== "outline"),
+	);
+	act(() => {
+		expect(editor.commands.undo()).toBe(true);
+	});
+	expect(editor.getJSON()).toEqual(before);
+	act(() => {
+		expect(editor.commands.redo()).toBe(true);
+	});
+	expect(editor.getJSON()).toEqual(after);
+});
+
 it("opens and saves the fixture byte for byte, excluding only section titles from the outline", async () => {
 	expect(checkBlocks(note.blocks)).toEqual({ ok: true });
 	const editor = open();

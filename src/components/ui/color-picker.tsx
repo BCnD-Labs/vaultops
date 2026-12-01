@@ -31,6 +31,8 @@ interface ColorPickerProps {
 	fallbackHex?: string;
 	/** Label for the "no colour" button. */
 	defaultLabel?: string;
+	/** Update the selected colour as soon as the hex field contains a valid value. */
+	liveHex?: boolean;
 	className?: string;
 }
 
@@ -43,6 +45,7 @@ export function ColorPicker({
 	palette,
 	fallbackHex = EXAMPLE_HEX,
 	defaultLabel = "Default",
+	liveHex = false,
 	className,
 }: ColorPickerProps) {
 	const asHex = value ? parseHex(value) : null;
@@ -204,7 +207,15 @@ export function ColorPicker({
 					maxLength={7}
 					value={hexText}
 					placeholder="hex"
-					onChange={(e) => setHexText(e.target.value)}
+					onChange={(e) => {
+						const text = e.target.value;
+						setHexText(text);
+						const hex = liveHex ? parseHex(text.trim()) : null;
+						if (hex) {
+							setHsv(hexToHsv(hex));
+							onChange(hex);
+						}
+					}}
 					onBlur={() => (hexValid ? commitHex() : setHexText(asHex ?? hexNow))}
 					onKeyDown={(e) => {
 						if (e.key === "Enter") {

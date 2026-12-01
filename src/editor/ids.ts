@@ -1,5 +1,5 @@
 import type { JSONContent } from "@tiptap/core";
-import { BLOCK_TYPES } from "./blocks";
+import { EDITOR_BLOCK_TYPES } from "./blocks";
 
 /**
  * Give every block a unique id before a document reaches the editor: blocks
@@ -12,7 +12,7 @@ import { BLOCK_TYPES } from "./blocks";
 export function ensureUniqueIds(
 	doc: JSONContent,
 	generateId: () => string = () => crypto.randomUUID(),
-	types: readonly string[] = BLOCK_TYPES,
+	types: readonly string[] = EDITOR_BLOCK_TYPES,
 ): JSONContent {
 	const isBlock = new Set(types);
 	const seen = new Set<string>();

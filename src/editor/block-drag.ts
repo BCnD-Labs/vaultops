@@ -1,4 +1,9 @@
-import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
+import type {
+	Node as ProseMirrorNode,
+	ResolvedPos,
+	Slice,
+} from "@tiptap/pm/model";
+import { dropPoint } from "@tiptap/pm/transform";
 import type { Placement } from "../core/notes/block-move";
 
 export type DocumentDrop = (
@@ -23,8 +28,8 @@ export function blockDragNote(transfer: DataTransfer): string | null {
 }
 
 /**
- * The block a drag carries to another note or a canvas. A list item drag is
- * local: it only moves within its own list's note, so it gives nothing here.
+ * The block a drag carries to another note or a canvas. List items and
+ * custom sections stay in the source note.
  */
 export function blockDragData(transfer: DataTransfer): {
 	noteId: string;
@@ -102,8 +107,9 @@ export function setBlockDragData(
 	while (!first.isTextblock && first.firstChild) first = first.firstChild;
 	const firstLine =
 		first.textContent.split(/\r?\n/, 1)[0]?.trim() || block.type.name;
-	// A list item can't stand alone in another note or on a canvas.
-	const local = block.type.name === "listItem";
+	// These nodes need a compatible container in the source document.
+	const local =
+		block.type.name === "listItem" || block.type.name === "customSection";
 	transfer.setData(
 		BLOCK_DRAG_TYPE,
 		JSON.stringify({ noteId, blockId, ...(local ? { local } : {}) }),
@@ -111,6 +117,71 @@ export function setBlockDragData(
 	transfer.setData("text/plain", firstLine);
 	setDragEffect(transfer, "effectAllowed", local ? "move" : "copyMove");
 	return firstLine;
+}
+
+function ancestorDepth(at: ResolvedPos, name: string) {
+	for (let depth = at.depth; depth > 0; depth--) {
+		if (at.node(depth).type.name === name) return depth;
+	}
+	return 0;
+}
+
+/**
+ * An exact gap for drops involving a custom block. Null refuses the drop;
+ * undefined leaves unrelated drops to ProseMirror.
+ */
+export function customBlockDropPoint(
+	doc: ProseMirrorNode,
+	hit: { pos: number; inside: number },
+	slice: Slice,
+	sourcePos?: number,
+): number | null | undefined {
+	if (slice.openStart || slice.openEnd || slice.content.childCount !== 1)
+		return undefined;
+	const name = slice.content.firstChild?.type.name;
+	const cursor = doc.resolve(hit.pos);
+	const inside = hit.inside >= 0 ? doc.resolve(hit.inside + 1) : cursor;
+	const blockDepth = ancestorDepth(cursor, "customBlock");
+	const inBlock = blockDepth > 0 || ancestorDepth(inside, "customBlock") > 0;
+	const fromBlock =
+		sourcePos !== undefined &&
+		sourcePos <= doc.content.size &&
+		ancestorDepth(doc.resolve(sourcePos), "customBlock") > 0;
+
+	if (name === "customBlock" && inBlock) return null;
+	if (
+		!inBlock &&
+		(!fromBlock || name === "listItem") &&
+		name !== "customBlock" &&
+		name !== "customSection"
+	)
+		return undefined;
+
+	let pos = dropPoint(doc, hit.pos, slice);
+	const sectionDepth = ancestorDepth(cursor, "customSection");
+	if (sectionDepth && name !== "customSection") {
+		const section = cursor.node(sectionDepth);
+		if (section.attrs.open !== true) return null;
+		const bodyStart =
+			cursor.start(sectionDepth) + (section.firstChild?.nodeSize ?? 0);
+		if (pos === null || pos < bodyStart || pos > cursor.end(sectionDepth))
+			pos = bodyStart;
+	}
+
+	if (pos === null) return null;
+	const target = doc.resolve(pos);
+	// dropPoint is allowed to find a wrapper or move up out of a container.
+	// A custom-block drop must fit the intended gap without either adjustment.
+	if (!target.parent.canReplace(target.index(), target.index(), slice.content))
+		return null;
+	if (inBlock && !ancestorDepth(target, "customBlock")) return null;
+	if (
+		name === "toggle" &&
+		target.parent.type.name === "customBlock" &&
+		slice.content.firstChild?.firstChild?.type.name === "heading"
+	)
+		return null;
+	return pos;
 }
 
 export function findBlockDropTarget(

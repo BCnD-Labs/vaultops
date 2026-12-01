@@ -1,6 +1,7 @@
 import { Extension } from "@tiptap/core";
-import { Plugin, PluginKey } from "@tiptap/pm/state";
+import { NodeSelection, Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
+import { customBlockDropPoint } from "./block-drag";
 
 /** Where a carried block would land, and the block it would end up inside, if any. */
 export interface DropSlotState {
@@ -65,6 +66,49 @@ export const DropSlot = Extension.create({
 					},
 				},
 				props: {
+					handleDrop(view, event, slice, moved) {
+						const { dragging, state } = view;
+						if (!dragging) return false;
+						const hit = view.posAtCoords({
+							left: event.clientX,
+							top: event.clientY,
+						});
+						if (!hit) return false;
+						// The drag handle records the exact source node before the
+						// browser has a chance to change the editor selection.
+						const source =
+							(dragging as { node?: NodeSelection }).node ?? state.selection;
+						// Clipboard transforms can clear ids. A move retains the
+						// identities of the original block and its descendants.
+						const carried = moved ? dragging.slice : slice;
+						const target = customBlockDropPoint(
+							state.doc,
+							hit,
+							carried,
+							source.from,
+						);
+						if (target === undefined) return false;
+						if (target === null) return true;
+						const tr = state.tr;
+						if (moved) {
+							if (target >= source.from && target <= source.to) return true;
+							if (
+								source.to > state.doc.content.size ||
+								!state.doc.slice(source.from, source.to).eq(carried)
+							)
+								return true;
+							source.replace(tr);
+						}
+						const pos = tr.mapping.map(target);
+						const at = tr.doc.resolve(pos);
+						if (!at.parent.canReplace(at.index(), at.index(), carried.content))
+							return true;
+						tr.insert(pos, carried.content);
+						tr.setSelection(NodeSelection.create(tr.doc, pos));
+						view.focus();
+						view.dispatch(tr.setMeta("uiEvent", "drop"));
+						return true;
+					},
 					decorations(state) {
 						const slot = dropSlotKey.getState(state);
 						if (!slot) return null;

@@ -1,0 +1,15 @@
+{"format":"vaultops-note","v":1,"noteId":"custom-block-1"}
+{"id":"intro","type":"heading","parent":null,"content":[{"text":"Essay","type":"text"}]}
+{"id":"outline","type":"customBlock","parent":null,"attrs":{"css":{"block":"border-style: dashed","dark":{"title":"color: #dddddd"},"heading":"font-weight: 600"},"icon":"clipboard-list","name":"Essay outline","style":{"background":"blue","border":"blue","borderWidth":2,"fontSize":15,"radius":8}}}
+{"id":"section-a","type":"toggle","parent":"outline","attrs":{"hint":"State your main claim","open":true}}
+{"id":"section-a-title","type":"heading","parent":"section-a","attrs":{"level":3},"content":[{"text":"Thesis","type":"text"}]}
+{"id":"section-a-body","type":"paragraph","parent":"section-a"}
+{"id":"section-b","type":"toggle","parent":"outline"}
+{"id":"section-b-title","type":"heading","parent":"section-b","attrs":{"level":3},"content":[{"text":"Evidence","type":"text"}]}
+{"id":"actual-heading","type":"heading","parent":"section-b","attrs":{"level":4},"content":[{"text":"Sources","type":"text"}]}
+{"id":"layout","type":"columns","parent":null}
+{"id":"left","type":"column","parent":"layout"}
+{"id":"aside","type":"customBlock","parent":"left"}
+{"id":"aside-body","type":"paragraph","parent":"aside","content":[{"text":"Check the sources","type":"text"}]}
+{"id":"right","type":"column","parent":"layout"}
+{"id":"right-body","type":"paragraph","parent":"right","content":[{"text":"Further reading","type":"text"}]}

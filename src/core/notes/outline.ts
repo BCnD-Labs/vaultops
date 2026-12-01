@@ -33,7 +33,11 @@ export function outlineOf(doc: JSONContent | null | undefined): OutlineItem[] {
 			}
 			return;
 		}
-		for (const child of node.content ?? []) walk(child);
+		const children = node.content ?? [];
+		for (const child of node.type === "customSection"
+			? children.slice(1)
+			: children)
+			walk(child);
 	};
 	if (doc) walk(doc);
 	return items;

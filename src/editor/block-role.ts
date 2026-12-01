@@ -15,6 +15,7 @@ export const ROLE_TYPES = [
 	"listItem",
 	"callout",
 	"toggle",
+	"customSection",
 ] as const;
 
 /** The role when it is one this version knows; any other value is kept but not shown. */

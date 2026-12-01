@@ -1,7 +1,7 @@
 import { getSchema, type JSONContent } from "@tiptap/core";
 import { Node } from "@tiptap/pm/model";
 import { describe, expect, it } from "vitest";
-import { BLOCK_TYPES } from "./blocks";
+import { EDITOR_BLOCK_TYPES } from "./blocks";
 import { createExtensions, INLINE_EXTRA_ATTR } from "./extensions";
 import { ensureUniqueIds } from "./ids";
 
@@ -15,11 +15,11 @@ const inlineNodes = Object.values(schema.nodes).filter(
 
 describe("block schema", () => {
 	it("lists every block-level node, and each one has an id attribute", () => {
-		const listed = new Set<string>(BLOCK_TYPES);
+		const listed = new Set<string>(EDITOR_BLOCK_TYPES);
 		for (const node of blockNodes) {
 			expect(
 				listed.has(node.name),
-				`${node.name} missing from BLOCK_TYPES`,
+				`${node.name} missing from EDITOR_BLOCK_TYPES`,
 			).toBe(true);
 			expect(
 				node.spec.attrs?.id,
@@ -30,7 +30,7 @@ describe("block schema", () => {
 
 	it("lists only nodes that exist", () => {
 		const names = new Set(blockNodes.map((node) => node.name));
-		for (const type of BLOCK_TYPES) expect(names.has(type)).toBe(true);
+		for (const type of EDITOR_BLOCK_TYPES) expect(names.has(type)).toBe(true);
 	});
 
 	it("gives inline nodes no id", () => {

@@ -1,16 +1,23 @@
 import { getSchema, type JSONContent } from "@tiptap/core";
 import type { MarkType, NodeType } from "@tiptap/pm/model";
+import { ICON_BY_NAME } from "../app/iconCatalog";
 import type { Block, JsonValue } from "../core/note-format";
-import { BLOCK_TYPES } from "./blocks";
+import {
+	validCustomBlockCss,
+	validCustomBlockStyle,
+} from "../core/notes/custom-block-attrs";
+import { BLOCK_TYPES, EDITOR_BLOCK_TYPES } from "./blocks";
 import { createExtensions, INLINE_EXTRA_ATTR } from "./extensions";
 
 const schema = getSchema(createExtensions());
 const KNOWN = new Set<string>(BLOCK_TYPES);
+const EDITOR_KNOWN = new Set<string>(EDITOR_BLOCK_TYPES);
 const BLOCK_KEYS = new Set(["id", "type", "parent", "attrs", "content"]);
 
 function nodeType(name: string): NodeType {
 	const type = schema.nodes[name];
-	if (!type || !KNOWN.has(name)) throw new Error(`unknown block type ${name}`);
+	if (!type || !EDITOR_KNOWN.has(name))
+		throw new Error(`unknown block type ${name}`);
 	return type;
 }
 
@@ -185,10 +192,11 @@ export function docToBlocks(doc: JSONContent): Block[] {
 	const blocks: Block[] = [];
 
 	function visit(node: JSONContent, parent: string | null): void {
+		const section = node.type === "customSection";
 		const type = nodeType(node.type ?? "");
 		const id = node.attrs?.id;
 		const block: Block = {
-			type: type.name,
+			type: section ? "toggle" : type.name,
 			parent,
 			...(typeof id === "string" && id !== "" ? { id } : {}),
 		};
@@ -230,6 +238,7 @@ export function docToBlocks(doc: JSONContent): Block[] {
 export function blocksToDoc(blocks: Block[]): JSONContent {
 	const root: JSONContent[] = [];
 	const byId = new Map<string, JSONContent>();
+	const customBlocks: JSONContent[] = [];
 	for (const block of blocks) {
 		const type = nodeType(block.type);
 		const node: JSONContent = {
@@ -239,6 +248,7 @@ export function blocksToDoc(blocks: Block[]): JSONContent {
 				...((block.attrs as Record<string, unknown> | undefined) ?? {}),
 			},
 		};
+		if (type.name === "customBlock") customBlocks.push(node);
 		if (Array.isArray(block.content)) {
 			node.content = (block.content as unknown as JSONContent[]).map(
 				toEditorInline,
@@ -254,6 +264,16 @@ export function blocksToDoc(blocks: Block[]): JSONContent {
 			parent.content.push(node);
 		}
 		if (typeof block.id === "string") byId.set(block.id, node);
+	}
+	for (const custom of customBlocks) {
+		for (const child of custom.content ?? []) {
+			if (
+				child.type === "toggle" &&
+				(child.content?.[0]?.type === "heading" ||
+					child.attrs?.hint !== undefined)
+			)
+				child.type = "customSection";
+		}
 	}
 	// A note with no blocks still needs one paragraph to type in.
 	if (root.length === 0) root.push({ type: "paragraph", attrs: {} });
@@ -279,6 +299,7 @@ export type Understood = { ok: true } | { ok: false; reason: string };
  * Anything else must not be edited and saved, or data would be lost.
  */
 export function checkBlocks(blocks: Block[]): Understood {
+	const byId = new Map(blocks.map((block) => [block.id, block]));
 	for (const block of blocks) {
 		if (!KNOWN.has(block.type)) {
 			return { ok: false, reason: `a block of type "${block.type}"` };
@@ -300,6 +321,11 @@ export function checkBlocks(blocks: Block[]): Understood {
 				};
 			}
 			const allowed = new Set(declaredAttrs(type));
+			const section =
+				block.type === "toggle" &&
+				block.parent !== null &&
+				byId.get(block.parent)?.type === "customBlock";
+			if (section) allowed.add("hint");
 			const unknown = Object.keys(attrs).find((key) => !allowed.has(key));
 			if (unknown !== undefined) {
 				return {
@@ -307,6 +333,27 @@ export function checkBlocks(blocks: Block[]): Understood {
 					reason: `an unknown attribute "${unknown}" on a ${block.type}`,
 				};
 			}
+			const bad = Object.entries(attrs).find(([key, value]) => {
+				if (section && key === "hint") return typeof value !== "string";
+				if (section && key === "open") return typeof value !== "boolean";
+				if (block.type !== "customBlock") return false;
+				switch (key) {
+					case "name":
+						return typeof value !== "string";
+					case "icon":
+						return typeof value !== "string" || !ICON_BY_NAME.has(value);
+					case "style":
+						return !validCustomBlockStyle(value);
+					case "css":
+						return !validCustomBlockCss(value);
+				}
+				return false;
+			});
+			if (bad)
+				return {
+					ok: false,
+					reason: `an invalid attribute "${bad[0]}" on a ${block.type}`,
+				};
 		}
 		if (block.content !== undefined && !type.inlineContent) {
 			return { ok: false, reason: `content inside a ${block.type}` };

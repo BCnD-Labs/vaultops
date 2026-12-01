@@ -15,6 +15,7 @@ export const BLOCK_TYPES = [
 	"codeBlock",
 	"blockquote",
 	"callout",
+	"customBlock",
 	"divider",
 	"mathBlock",
 	"buttonBlock",
@@ -38,3 +39,6 @@ export const BLOCK_TYPES = [
 ] as const;
 
 export type BlockType = (typeof BLOCK_TYPES)[number];
+
+/** Section nodes are saved as toggles, but need editor ids of their own. */
+export const EDITOR_BLOCK_TYPES = [...BLOCK_TYPES, "customSection"] as const;

@@ -120,8 +120,19 @@ export function NoteTools({
 		? chosen
 		: (shown[0]?.[0] ?? chosen);
 	const panel = useRef<HTMLElement>(null);
-	const { changes, planner, propertyRequest, tags, toolsVisible } =
-		useContext(ShellNavigation);
+	const {
+		changes,
+		historyRequest,
+		planner,
+		propertyRequest,
+		tags,
+		toolsVisible,
+	} = useContext(ShellNavigation);
+	const requestedHistory =
+		historyRequest?.path === notePath ? historyRequest : undefined;
+	useEffect(() => {
+		if (requestedHistory) setTab("history");
+	}, [requestedHistory]);
 	useEffect(() => {
 		if (!tags) return;
 		setTab("tags");
@@ -252,6 +263,7 @@ export function NoteTools({
 					<NoteHistoryPanel
 						host={historyHost}
 						path={notePath}
+						request={requestedHistory}
 						onApply={
 							onApplyVersion
 								? (build, label) => onApplyVersion(notePath, build, label)

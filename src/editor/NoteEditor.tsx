@@ -47,6 +47,7 @@ import {
 import { COLUMN_DRAG_RULES } from "./columns";
 import { docToBlocks } from "./doc-blocks";
 import { type DropSlotState, setDropSlot } from "./drop-slot";
+import { EditorBlockHistory } from "./EditorBlockHistory";
 import { createExtensions } from "./extensions";
 import { FormatBar } from "./FormatBar";
 import { FormBlock, type FormSource } from "./form-block";
@@ -60,6 +61,7 @@ import { type LinkSource, setLinkSource } from "./note-link";
 import { FRAME_EVENT, TEMPLATE_EVENT, VIEW_EVENT } from "./slash-items";
 import { setSlashFeatureCheck } from "./slash-menu";
 import { TableEdgeBars, TableMenuContent } from "./TableControls";
+import type { BlockHistorySource } from "./useBlockHistory";
 import { WordComplete } from "./word-complete";
 import "./editor.css";
 
@@ -105,6 +107,9 @@ export interface NoteEditorProps {
 	images?: ImageSource;
 	/** The note's properties and note creation for its form blocks. */
 	forms?: FormSource;
+	history?: BlockHistorySource;
+	/** Called when a single-block change bar is clicked. */
+	onReviewChange?: (blockId: string) => void;
 }
 
 /** Asked for when someone picks "Template" from the slash menu. */
@@ -161,6 +166,8 @@ export function NoteEditor({
 	featureOn,
 	images,
 	forms,
+	history,
+	onReviewChange,
 }: NoteEditorProps) {
 	const sendTo = useContext(SendToBlock);
 	const [blockMenu, setBlockMenu] = useState(false);
@@ -567,6 +574,16 @@ export function NoteEditor({
 					>
 						<EditorContent editor={editor} />
 					</ButtonBlockContext.Provider>
+					{editor && history && (
+						<EditorBlockHistory
+							key={JSON.stringify([history.path, history.noteId])}
+							editor={editor}
+							source={history}
+							editable={editable}
+							emptyNote={slot.emptyNote}
+							onReviewChange={onReviewChange}
+						/>
+					)}
 					{editor && editable && (
 						<BubbleMenu
 							editor={editor}

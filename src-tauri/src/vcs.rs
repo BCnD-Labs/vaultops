@@ -485,6 +485,7 @@ pub fn log(
                 &skip,
                 "--follow",
                 "--name-only",
+                "-z",
                 &format!("--format={RECORD}%H"),
                 "--",
                 p,
@@ -494,8 +495,9 @@ pub fn log(
         )?;
         let text = String::from_utf8_lossy(&names).to_string();
         for record in text.split(RECORD).filter(|r| !r.trim().is_empty()) {
-            let mut lines = record.lines().map(str::trim).filter(|l| !l.is_empty());
-            if let (Some(id), Some(name)) = (lines.next(), lines.next())
+            let mut fields = record.split('\0');
+            if let (Some(id), Some(name)) = (fields.next(), fields.next())
+                && let Some(name) = name.strip_prefix('\n').filter(|name| !name.is_empty())
                 && let Some(entry) = entries.iter_mut().find(|e| e.id == id)
             {
                 entry.path = Some(name.to_string());
@@ -1260,10 +1262,11 @@ mod tests {
         let first = git_out(root, &["rev-parse", "HEAD"]);
         std::fs::write(root.join("a.vnote"), "two").unwrap();
         save_point(root, "Edited", None).unwrap();
-        std::fs::rename(root.join("a.vnote"), root.join("Renamed.vnote")).unwrap();
+        let renamed = " Renamed \"été\".vnote";
+        std::fs::rename(root.join("a.vnote"), root.join(renamed)).unwrap();
         save_point(root, "Renamed", None).unwrap();
         assert_eq!(show(root, &first, "a.vnote").unwrap(), "x");
-        let history = log(root, Some("Renamed.vnote"), 0, 10, false).unwrap();
+        let history = log(root, Some(renamed), 0, 10, false).unwrap();
         let paths: Vec<_> = history
             .entries
             .iter()
@@ -1272,11 +1275,12 @@ mod tests {
         assert_eq!(
             paths,
             vec![
-                ("Renamed", Some("Renamed.vnote")),
+                ("Renamed", Some(renamed)),
                 ("Edited", Some("a.vnote")),
                 ("History turned on", Some("a.vnote")),
             ]
         );
+        assert_eq!(show(root, &history.entries[0].id, renamed).unwrap(), "two");
         assert!(show(root, "--output=/tmp/x", "a.vnote").is_err());
         assert!(show(root, &first, "../etc").is_err());
         assert!(show(root, &first, "missing.vnote").is_err());

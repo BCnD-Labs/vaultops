@@ -2,6 +2,7 @@ import type { JSONContent } from "@tiptap/core";
 import { BookOpen, Ellipsis, Pencil } from "lucide-react";
 import {
 	type Ref,
+	useContext,
 	useEffect,
 	useLayoutEffect,
 	useMemo,
@@ -42,6 +43,7 @@ import type { OpenedNote } from "../editor/note-io";
 import type { LinkSource } from "../editor/note-link";
 import { SaveStatus } from "../editor/SaveStatus";
 import type { Host } from "../host/host";
+import { ShellNavigation } from "./AppShell";
 import { DroppableNoteBlocks } from "./CanvasCard";
 import { imageSource } from "./display-image";
 import {
@@ -129,6 +131,7 @@ export interface NoteViewProps {
 	links?: LinkSource;
 	/** The note cannot be typed in for a moment (a block is being moved). */
 	locked?: boolean;
+	historyHost?: Pick<Host, "vcs">;
 }
 
 export function NotePreview({
@@ -206,9 +209,11 @@ export function NoteView({
 	views,
 	links,
 	locked = false,
+	historyHost,
 }: NoteViewProps) {
 	// The block count follows what is typed, not only what was loaded.
 	const [doc, setDoc] = useState(liveDoc ?? opened.doc);
+	const { openNoteHistory } = useContext(ShellNavigation);
 	useEffect(() => setDoc(liveDoc ?? opened.doc), [opened.doc, liveDoc]);
 	const [picker, setPicker] = useState<TemplateRequest | null>(null);
 	const [saveAsOpen, setSaveAsOpen] = useState(false);
@@ -596,6 +601,18 @@ export function NoteView({
 						images={images}
 						onInsertView={viewSource ? insertView : undefined}
 						forms={formSource}
+						history={
+							historyHost && opened.note
+								? {
+										vcs: historyHost.vcs,
+										path: opened.path,
+										noteId: opened.note.header.noteId,
+										onShowHistory: openNoteHistory
+											? (commit) => openNoteHistory(opened.path, commit)
+											: undefined,
+									}
+								: undefined
+						}
 					/>
 				</CanvasFrameView.Provider>
 			</LiveViewSource.Provider>
@@ -810,6 +827,7 @@ function PaneNote({
 			views={views}
 			links={links}
 			locked={locked || editorElsewhere}
+			historyHost={session.host}
 			onRetry={session.retry}
 			onLoadDisk={onLoadDisk}
 			onSaveCopy={onSaveCopy}

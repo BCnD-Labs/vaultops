@@ -34,7 +34,12 @@ import type { NoteRow } from "./session";
 import { loadLayout, saveLayout, sidebarShortcut } from "./shell-layout";
 import { commandBinding, isMacPlatform } from "./shortcuts";
 
-export const ShellNavigation = createContext({
+interface NoteHistoryRequest {
+	path: string;
+	commit: string;
+}
+
+const defaultNavigation = {
 	tags: 0,
 	changes: 0,
 	planner: 0,
@@ -46,7 +51,14 @@ export const ShellNavigation = createContext({
 	propertyRequest: null as { name?: string } | null,
 	openProperties: (_name?: string) => {},
 	openSearch: () => {},
-});
+};
+
+export const ShellNavigation = createContext<
+	typeof defaultNavigation & {
+		historyRequest?: NoteHistoryRequest;
+		openNoteHistory?: (path: string, commit: string) => void;
+	}
+>(defaultNavigation);
 
 export function AppShell({
 	sidebar,
@@ -134,6 +146,7 @@ export function AppShell({
 		newFolder: 0,
 	});
 	const [searchRequest, setSearchRequest] = useState(0);
+	const [historyRequest, setHistoryRequest] = useState<NoteHistoryRequest>();
 	const left = useRef<PanelImperativeHandle>(null);
 	const right = useRef<PanelImperativeHandle>(null);
 	const [defaultLayout] = useState(loadLayout);
@@ -202,6 +215,11 @@ export function AppShell({
 						setPropertyRequest({ name });
 					},
 					openSearch: () => setSearchRequest((count) => count + 1),
+					historyRequest,
+					openNoteHistory: (path, commit) => {
+						right.current?.expand();
+						setHistoryRequest({ path, commit });
+					},
 				}}
 			>
 				<div className="app-shell">

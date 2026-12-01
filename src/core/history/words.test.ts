@@ -15,6 +15,14 @@ it("defaults to Plain and gives both vocabularies singular and plural labels", (
 		"Commit",
 	]);
 	expect([plain.markers, git.markers]).toEqual(["Markers", "Tags"]);
+	expect([plain.blockHistory.show, git.blockHistory.show]).toEqual([
+		"Show in History",
+		"Show in Log",
+	]);
+	expect([plain.blockUnsaved, git.blockUnsaved]).toEqual([
+		"Not saved yet",
+		"Not committed yet",
+	]);
 	expect([plain.countSavePoints(1), plain.countSavePoints(0)]).toEqual([
 		"1 save point",
 		"0 save points",
@@ -46,6 +54,7 @@ it("uses the current vocabulary for known errors and keeps diagnostic details", 
 
 const vcsFiles = [
 	"app/App.tsx",
+	"app/AppShell.tsx",
 	"app/BranchMenu.tsx",
 	"app/ChangesPanel.tsx",
 	"app/CommandBar.tsx",
@@ -56,6 +65,7 @@ const vcsFiles = [
 	"app/NoteDiffView.tsx",
 	"app/NoteHistoryPanel.tsx",
 	"app/NoteTools.tsx",
+	"app/NoteView.tsx",
 	"app/SavePointActions.tsx",
 	"app/SavePointButton.tsx",
 	"app/SettingsScreen.tsx",
@@ -63,16 +73,22 @@ const vcsFiles = [
 	"app/commands.ts",
 	"core/history/merge-run.ts",
 	"core/history/restore-vault.ts",
+	"editor/BlockHistoryCard.tsx",
+	"editor/EditorBlockHistory.tsx",
+	"editor/restore-history-block.ts",
+	"editor/useBlockHistory.ts",
 ];
 
 // These are route, section and tab IDs, including where those IDs are typed.
 const historyIdLines = new Set([
 	'onOpenHistory={() => void navigate("history")}',
 	'onNavigate: (screen: "trash" | "health" | "history" | "settings") => void;',
+	'screen: "note" | "trash" | "health" | "history" | "settings" | "planner",',
 	'run: (c) => c.onNavigate("history"),',
 	'["history", words.historyTitle, History],',
 	'saved === "history" ||',
 	'<TabsContent value="history">',
+	'if (requestedHistory) setTab("history");',
 	'"history",',
 	'{id === "history" && (',
 ]);
@@ -90,7 +106,12 @@ it.each(vcsFiles)(
 		expect(errors).toEqual([]);
 		const hardCoded: string[] = [];
 		const check = (text: string, start: number) => {
-			if (!vcsTerms.test(text) || text.startsWith("../")) return;
+			if (
+				!vcsTerms.test(text) ||
+				text.startsWith("../") ||
+				text === "@tiptap/pm/history"
+			)
+				return;
 			const lineStart = source.lastIndexOf("\n", start - 1) + 1;
 			const lineEnd = source.indexOf("\n", start);
 			const line = source.slice(lineStart, lineEnd).trim();

@@ -9,7 +9,12 @@
  * compared like any other and summarised as "changed", never an error.
  */
 import { diffWordsWithSpace } from "diff";
-import type { Block, JsonValue, Note } from "../note-format";
+import {
+	type Block,
+	type JsonValue,
+	type Note,
+	serializeBlock,
+} from "../note-format";
 import {
 	findName,
 	headerProps,
@@ -147,13 +152,8 @@ function diffProps(
 /** A block without where it sits, to tell an edit from a move. */
 function contentKey(block: Block): string {
 	const { id: _id, parent: _parent, type: _type, ...rest } = block;
-	// Top-level keys sorted (their order in the file carries no meaning).
-	const sorted = Object.fromEntries(
-		Object.keys(rest)
-			.sort()
-			.map((k) => [k, rest[k]]),
-	);
-	return JSON.stringify(sorted);
+	// Editor JSON and saved notes can order nested fields differently.
+	return serializeBlock({ type: "", parent: null, ...rest });
 }
 
 /** The ids in the longest run that keeps its order in both lists. */
@@ -191,7 +191,7 @@ function inOrder(a: string[], b: string[]): Set<string> {
 /** Above this many shared blocks, order changes aren't worked out (moves aren't flagged). */
 const MAX_ORDERED = 2000;
 
-function diffBlocks(before: Block[], after: Block[]): BlockChange[] {
+export function diffBlocks(before: Block[], after: Block[]): BlockChange[] {
 	const old = new Map(
 		before.filter((b) => b.id).map((b) => [b.id as string, b]),
 	);
@@ -202,12 +202,14 @@ function diffBlocks(before: Block[], after: Block[]): BlockChange[] {
 		list.flatMap((b) => (b.id && other.has(b.id) ? [b.id] : []));
 	const a = shared(before, now);
 	const b = shared(after, old);
-	const ordered = a.length <= MAX_ORDERED ? inOrder(a, b) : new Set(a);
+	const ordered =
+		a.length <= MAX_ORDERED && a.some((id, i) => id !== b[i])
+			? inOrder(a, b)
+			: new Set(a);
 	const out: BlockChange[] = [];
 	for (const block of after) {
 		if (!block.id) continue;
 		const was = old.get(block.id);
-		const text = blockText(block);
 		if (!was) {
 			out.push({
 				id: block.id,
@@ -215,7 +217,7 @@ function diffBlocks(before: Block[], after: Block[]): BlockChange[] {
 				type: block.type,
 				moved: false,
 				before: "",
-				after: text,
+				after: blockText(block),
 			});
 			continue;
 		}
@@ -230,7 +232,7 @@ function diffBlocks(before: Block[], after: Block[]): BlockChange[] {
 			...(retyped ? { beforeType: was.type } : {}),
 			moved,
 			before: blockText(was),
-			after: text,
+			after: blockText(block),
 		});
 	}
 	for (const block of before) {

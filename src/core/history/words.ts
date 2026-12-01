@@ -67,6 +67,7 @@ const VCS_WORDS = {
 		markers: "Markers",
 		diff: "Changes",
 		diffSinceThen: "Changes since then",
+		blockUnsaved: "Not saved yet",
 	},
 	git: {
 		history: "log",
@@ -103,6 +104,7 @@ const VCS_WORDS = {
 		markers: "Tags",
 		diff: "Diff",
 		diffSinceThen: "Diff since then",
+		blockUnsaved: "Not committed yet",
 	},
 };
 
@@ -129,6 +131,14 @@ function labels(mode: VcsWordMode) {
 		countSavePoints: (count: number) =>
 			`${count} ${count === 1 ? terms.savePoint : terms.savePoints}`,
 		lastSavePoint,
+		blockHistory: {
+			title: `Block ${terms.history}`,
+			show: `Show in ${historyTitle}`,
+			deleted: `Deleted since ${lastSavePoint}`,
+			older: `Older ${terms.savePoint}`,
+			loading: `Looking up ${terms.history}…`,
+			unavailable: `${historyTitle} unavailable`,
+		},
 	};
 }
 

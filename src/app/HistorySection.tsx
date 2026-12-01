@@ -7,6 +7,7 @@ import {
 	vcsNotice,
 } from "../core/history/words";
 import type { GitInfo, Host, VcsStatus } from "../host/host";
+import { historyChanged } from "./change-dots";
 import { useVcsWords } from "./useVcsWords";
 
 export type HistoryHost = Pick<Host, "vcs">;
@@ -47,6 +48,7 @@ export function HistorySection({ host }: { host: HistoryHost }) {
 		setMessage(null);
 		try {
 			setStatus(await host.vcs.enable(name));
+			historyChanged();
 		} catch (error) {
 			setMessage(vcsErrorNotice(error));
 		} finally {

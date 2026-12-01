@@ -1,10 +1,12 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { MemoryHost } from "../../host/memory-host";
 import type { Note } from "../note-format";
 import { openVault } from "../vault/vault";
+import { newBlockDesign } from "./block-designs";
 import { scanVault } from "./scan";
 import {
+	BLOCK_DESIGNS,
 	blocksFromTemplate,
 	createTemplateFolder,
 	duplicateTemplate,
@@ -43,6 +45,23 @@ const NOW = new Date(2026, 10, 8, 16, 5);
 const text0 = (t: string) => [{ text: t, type: "text" }];
 const WHEN = new Date("2026-11-08T22:00:00.000Z");
 const RECOVERY = ".vaultops/recovery/2026-11-08T22-00-00-000Z/templates";
+
+it("restores a block design if writing its replacement fails", async () => {
+	const host = await vault();
+	const design = newBlockDesign("Outline");
+	const result = await saveTemplate(host, "Outline", design, {
+		root: BLOCK_DESIGNS,
+	});
+	if (!result.ok) throw new Error(result.message);
+	const previous = await host.readText(result.path);
+	vi.spyOn(host, "writeTextAtomic").mockRejectedValueOnce(
+		new Error("Write failed"),
+	);
+	await expect(
+		updateTemplate(host, result.path, design.blocks, undefined, BLOCK_DESIGNS),
+	).rejects.toThrow("Write failed");
+	expect(await host.readText(result.path)).toBe(previous);
+});
 
 async function names(host: MemoryHost) {
 	const list = await listTemplates(host);

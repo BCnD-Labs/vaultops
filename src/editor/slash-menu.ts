@@ -10,9 +10,12 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { canInsertColumns } from "./columns";
 import { placeMenu } from "./menu-placement";
 import {
+	type CustomBlockChoice,
+	customBlockSlashItem,
 	filterSlashItems,
 	recentSlashIds,
 	type SlashItem,
+	startsWithSlashQuery,
 	TEMPLATE_EVENT,
 } from "./slash-items";
 
@@ -23,6 +26,7 @@ type FeatureCheck = (featureId: string) => boolean;
 
 interface SlashStorage {
 	featureOn: FeatureCheck;
+	customBlocks?: () => Promise<CustomBlockChoice[]>;
 }
 
 declare module "@tiptap/core" {
@@ -34,6 +38,13 @@ declare module "@tiptap/core" {
 /** Give the editor the app's feature check; the menu hides items whose feature is off. */
 export function setSlashFeatureCheck(editor: Editor, featureOn: FeatureCheck) {
 	editor.storage.slashMenu.featureOn = featureOn;
+}
+
+export function setSlashCustomBlocks(
+	editor: Editor,
+	source: SlashStorage["customBlocks"],
+) {
+	editor.storage.slashMenu.customBlocks = source;
 }
 
 function readRecent(): string[] {
@@ -225,6 +236,10 @@ export const SlashMenu = Extension.create({
 
 	addProseMirrorPlugins() {
 		let selected: { from: number; to: number } | null = null;
+		// A popup reuses its list while the query changes. The next popup reads
+		// the vault again, including any designs changed in the manager.
+		let loading: Promise<SlashItem[]> | undefined;
+		let customBlocks: SlashItem[] | undefined;
 		return [
 			new Plugin({
 				props: {
@@ -250,27 +265,61 @@ export const SlashMenu = Extension.create({
 				char: "/",
 				allowedPrefixes: [" "],
 				findSuggestionMatch: (config) => {
-					const match = findSuggestionMatch(
-						selected ? { ...config, allowedPrefixes: null } : config,
-					);
+					const options = selected
+						? { ...config, allowedPrefixes: null }
+						: config;
+					let match = findSuggestionMatch(options);
+					if (
+						!match &&
+						this.storage.customBlocks &&
+						this.storage.featureOn("templates")
+					) {
+						const spaced = findSuggestionMatch({
+							...options,
+							allowSpaces: true,
+						});
+						if (
+							spaced?.query.trim() &&
+							(!customBlocks ||
+								customBlocks.some(({ label }) =>
+									startsWithSlashQuery(label, spaced.query),
+								))
+						)
+							match = spaced;
+					}
 					return selected && match?.range.from !== selected.from ? null : match;
 				},
-				items: ({ query, editor }) =>
-					filterSlashItems(
-						query,
-						{
-							columns: canInsertColumns(editor),
-							// Only a note's own editor can open the picker.
-							templates: editor.view.dom.dataset.templates === "on",
-							frames: editor.view.dom.dataset.frames === "on",
-							views: editor.view.dom.dataset.views === "on",
-							// Links need the app to say what there is to link to.
-							links: editor.storage.noteLink?.source != null,
-							// Read now, not at startup, so a switch flipped in Settings applies.
-							enabled: editor.storage.slashMenu?.featureOn,
-						},
-						query === "" ? readRecent() : [],
-					),
+				items: ({ query, editor }) => {
+					const storage = editor.storage.slashMenu;
+					const options = {
+						columns: canInsertColumns(editor),
+						// Only a note's own editor can open the picker.
+						templates: editor.view.dom.dataset.templates === "on",
+						frames: editor.view.dom.dataset.frames === "on",
+						views: editor.view.dom.dataset.views === "on",
+						links: editor.storage.noteLink?.source != null,
+						enabled: storage.featureOn,
+					};
+					const items = (designs: SlashItem[]) =>
+						filterSlashItems(
+							query,
+							options,
+							query === "" ? readRecent() : [],
+							designs,
+						);
+					if (!storage.customBlocks || !storage.featureOn("templates"))
+						return items([]);
+					if (customBlocks) return items(customBlocks);
+					loading ??= storage.customBlocks().then(
+						(choices) => choices.map(customBlockSlashItem),
+						() => [],
+					);
+					const request = loading;
+					return request.then((designs) => {
+						if (loading === request) customBlocks = designs;
+						return items(designs);
+					});
+				},
 				command: ({ editor, range, props }) => {
 					if (props.id === "template" && selected?.from === range.from) {
 						const { from, to } = selected;
@@ -283,16 +332,20 @@ export const SlashMenu = Extension.create({
 							new CustomEvent(TEMPLATE_EVENT, { bubbles: true }),
 						);
 					} else props.run(editor, range);
-					rememberItem(props.id);
+					if (props.section !== "Custom blocks") rememberItem(props.id);
 				},
 				render: () => {
-					const popup = createPopup();
+					const popup = createPopup({
+						quietWhenEmpty: (query) => /\s/.test(query),
+					});
 					return {
 						onStart: (props) => popup.mount(props),
 						onUpdate: (props) => popup.update(props),
 						onKeyDown: ({ event }: SuggestionKeyDownProps) => popup.key(event),
 						onExit: () => {
 							selected = null;
+							loading = undefined;
+							customBlocks = undefined;
 							popup.destroy();
 						},
 					};

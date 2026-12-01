@@ -26,11 +26,18 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
 	NOTE_FORMAT,
 	NOTE_FORMAT_VERSION,
 	type Note,
 } from "../core/note-format";
+import {
+	type BlockDesign,
+	blockDesign,
+	designBlocks,
+	newBlockDesign,
+} from "../core/notes/block-designs";
 import {
 	headerProps,
 	type PropertyValue,
@@ -43,6 +50,7 @@ import {
 	saveTemplateRules,
 } from "../core/notes/template-rules";
 import {
+	BLOCK_DESIGNS,
 	createTemplateFolder,
 	duplicateTemplate,
 	extractPrompts,
@@ -51,6 +59,7 @@ import {
 	removeTemplateEntry,
 	renameTemplateEntry,
 	saveTemplate,
+	TEMPLATES,
 	type TemplateEntry,
 	type TemplateList,
 	updateTemplate,
@@ -60,6 +69,7 @@ import { blocksToDoc, checkBlocks, docToBlocks } from "../editor/doc-blocks";
 import { NoteEditor } from "../editor/NoteEditor";
 import type { Host } from "../host/host";
 import { notify } from "../ui/notify";
+import { BlockDesignEditor } from "./BlockDesignEditor";
 import { FolderPickerDialog, VAULT_ROOT } from "./FolderPickerDialog";
 import { ManagerDialog, messageOf, useDiscardGuard } from "./ManagerDialog";
 import { PropertiesBlock } from "./PropertiesBlock";
@@ -119,6 +129,7 @@ export function TemplateManager({
 	focusRequest,
 	onClose,
 	onNewNoteFromTemplate,
+	onNewNoteFromBlock,
 }: {
 	host: Host;
 	notes: NoteRow[];
@@ -130,9 +141,20 @@ export function TemplateManager({
 	onClose: () => void;
 	/** Makes a note from the saved template; the button is hidden without it. */
 	onNewNoteFromTemplate?: (entry: TemplateEntry) => void;
+	onNewNoteFromBlock?: (entry: TemplateEntry) => void;
 }) {
-	const [list, setList] = useState<TemplateList | null>(null);
-	const [loadError, setLoadError] = useState<string | null>(null);
+	const [tab, setTab] = useState("templates");
+	const blocksTab = tab === "blocks";
+	const root = blocksTab ? BLOCK_DESIGNS : TEMPLATES;
+	const itemName = blocksTab ? "block design" : "template";
+	const libraryName = blocksTab ? "Blocks" : "Templates";
+	const activeRoot = useRef(root);
+	const [designDraft, setDesignDraft] = useState<BlockDesign | null>(null);
+	const mutating = useRef(false);
+	const [libraries, setLibraries] = useState<
+		Partial<Record<typeof root, { list?: TemplateList; error?: string }>>
+	>({});
+	const { list = null, error: loadError } = libraries[root] ?? {};
 	const [problem, setProblem] = useState<string | null>(null);
 	const [selected, setSelected] = useState<string | null>(null);
 	const [folder, setFolder] = useState("");
@@ -201,46 +223,57 @@ export function TemplateManager({
 
 	const refresh = useCallback(async (): Promise<TemplateList | null> => {
 		try {
-			const next = await listTemplates(host);
-			setList(next);
-			setLoadError(null);
+			const next = await listTemplates(host, root);
+			setLibraries((current) => ({ ...current, [root]: { list: next } }));
 			return next;
 		} catch (error) {
-			setLoadError(`The templates could not be read: ${messageOf(error)}`);
+			setLibraries((current) => ({
+				...current,
+				[root]: {
+					...current[root],
+					error: `The ${itemName}s could not be read. ${messageOf(error)}`,
+				},
+			}));
 			return null;
 		}
-	}, [host]);
+	}, [host, root, itemName]);
 
 	useEffect(() => {
 		if (!open) return;
 		setProblem(null);
 		setPreviewSource(null);
 		void refresh();
-		void refreshRules();
-	}, [open, refresh, refreshRules]);
+		if (!blocksTab) void refreshRules();
+	}, [open, refresh, refreshRules, blocksTab]);
 
 	const entry = list?.templates.find((t) => t.path === selected) ?? null;
 	const readable = entry?.note ? checkBlocks(entry.note.blocks) : null;
-	const editable = writable && readable?.ok === true;
+	const design = blocksTab && entry ? blockDesign(entry.note) : null;
+	const editable =
+		writable && readable?.ok === true && (!blocksTab || !!design);
 	// The editor reads this once when it starts; it is restarted by its `key`.
 	const startDoc =
-		entry?.note && readable?.ok ? blocksToDoc(entry.note.blocks) : null;
+		!blocksTab && entry?.note && readable?.ok
+			? blocksToDoc(entry.note.blocks)
+			: null;
 
 	// Anything that would drop typed edits asks first.
 	const { guard: guardDiscard, dialog: discardDialog } = useDiscardGuard(
 		dirty,
 		{
 			title: "Discard your changes?",
-			description:
-				"This template has edits you haven't saved. Going on will drop them.",
+			description: `This ${itemName} has edits you haven't saved. Going on will drop them.`,
 			confirmLabel: "Discard changes",
 			cancelLabel: "Keep editing",
-			onDiscard: () => setDirty(false),
+			onDiscard: () => {
+				setDesignDraft(null);
+				setDirty(false);
+			},
 		},
 	);
 
 	const guard = (run: () => void) => {
-		if (!saving && !busyRules.current) guardDiscard(run);
+		if (!saving && !mutating.current && !busyRules.current) guardDiscard(run);
 	};
 
 	const choose = (path: string | null, folderLabel?: string) => {
@@ -248,6 +281,7 @@ export function TemplateManager({
 		if (folderLabel !== undefined) setFolder(folderLabel);
 		setDirty(false);
 		setPreviewSource(null);
+		setDesignDraft(null);
 		setTitlePattern(undefined);
 		setProperties(undefined);
 		setProblem(null);
@@ -255,9 +289,23 @@ export function TemplateManager({
 		setRevision((n) => n + 1);
 	};
 
+	const changeTab = (next: string) => {
+		if (next === tab) return;
+		guard(() => {
+			activeRoot.current = next === "blocks" ? BLOCK_DESIGNS : TEMPLATES;
+			choose(null, "");
+			setQuery("");
+			setCollapsed(new Set());
+			setTab(next);
+		});
+	};
+
 	const reload = async (select?: string | null) => {
-		const [next] = await Promise.all([refresh(), refreshRules()]);
-		if (!next) return;
+		const [next] = await Promise.all([
+			refresh(),
+			blocksTab ? undefined : refreshRules(),
+		]);
+		if (!next || activeRoot.current !== root) return;
 		const wanted = select === undefined ? selected : select;
 		const found = next.templates.find((t) => t.path === wanted);
 		choose(found ? found.path : null, found?.folder ?? folder);
@@ -273,16 +321,23 @@ export function TemplateManager({
 		return next;
 	};
 	const save = async () => {
-		if (!entry || !editable || !dirty || saving) return;
+		if (!entry || !editable || !dirty || mutating.current) return;
+		mutating.current = true;
 		setSaving(true);
 		try {
 			await updateTemplate(
 				host,
 				entry.path,
-				edited.current ? docToBlocks(edited.current) : undefined,
-				draftHeader,
+				designDraft
+					? designBlocks(designDraft)
+					: edited.current
+						? docToBlocks(edited.current)
+						: undefined,
+				blocksTab ? undefined : draftHeader,
+				root,
 			);
-			await refresh();
+			const refreshed = await refresh();
+			if (refreshed) setDesignDraft(null);
 			setTitlePattern(undefined);
 			setProperties(undefined);
 			setDirty(false);
@@ -292,6 +347,7 @@ export function TemplateManager({
 		} catch (error) {
 			setProblem(messageOf(error));
 		} finally {
+			mutating.current = false;
 			setSaving(false);
 		}
 	};
@@ -326,46 +382,54 @@ export function TemplateManager({
 	const samplePrompts = previewSource
 		? extractPrompts(previewSource.note, previewSource.now, templateWeekStart())
 		: [];
+	const expand = (label: string) => {
+		setCollapsed((current) => {
+			if (!current.has(label)) return current;
+			const next = new Set(current);
+			next.delete(label);
+			return next;
+		});
+	};
 
 	const submitPrompt = async (name: string) => {
-		if (!prompt) return;
+		if (!prompt || mutating.current) return;
+		mutating.current = true;
 		setPromptError(null);
 		try {
 			if (prompt.kind === "new-folder") {
-				await createTemplateFolder(host, prompt.folder, name);
-				setCollapsed((c) => {
-					const next = new Set(c);
-					next.delete(prompt.folder);
-					return next;
-				});
+				await createTemplateFolder(host, prompt.folder, name, root);
+				expand(prompt.folder);
 				setPrompt(null);
 				await reload();
 			} else if (prompt.kind === "new-template") {
 				const result = await saveTemplate(
 					host,
 					name,
-					{
-						header: {
-							format: NOTE_FORMAT,
-							v: NOTE_FORMAT_VERSION,
-							noteId: crypto.randomUUID(),
-							title: name,
-						},
-						blocks: [
-							{ id: crypto.randomUUID(), type: "paragraph", parent: null },
-						],
-					},
-					{ folder: prompt.folder },
+					blocksTab
+						? newBlockDesign(name.trim())
+						: {
+								header: {
+									format: NOTE_FORMAT,
+									v: NOTE_FORMAT_VERSION,
+									noteId: crypto.randomUUID(),
+									title: name,
+								},
+								blocks: [
+									{ id: crypto.randomUUID(), type: "paragraph", parent: null },
+								],
+							},
+					{ folder: prompt.folder, root },
 				);
 				if (!result.ok) {
 					setPromptError(result.message);
 					return;
 				}
+				expand(prompt.folder);
 				setPrompt(null);
 				await reload(result.path);
 				tree.requestFocus(result.path);
 			} else {
-				const result = await renameTemplateEntry(host, prompt.path, name);
+				const result = await renameTemplateEntry(host, prompt.path, name, root);
 				setPrompt(null);
 				notify(result.notice ?? `Renamed "${prompt.initial}" to "${name}".`);
 				const moved =
@@ -379,6 +443,8 @@ export function TemplateManager({
 			}
 		} catch (error) {
 			setPromptError(messageOf(error));
+		} finally {
+			mutating.current = false;
 		}
 	};
 
@@ -395,7 +461,8 @@ export function TemplateManager({
 	};
 
 	const remove = async () => {
-		if (!removing) return;
+		if (!removing || mutating.current) return;
+		mutating.current = true;
 		const { path, name, isFolder } = removing;
 		setRemoving(null);
 		try {
@@ -406,24 +473,29 @@ export function TemplateManager({
 			const near =
 				flat.slice(at + 1).find(stays) ??
 				flat.slice(0, Math.max(at, 0)).reverse().find(stays);
-			await removeTemplateEntry(host, path);
+			await removeTemplateEntry(host, path, undefined, root);
 			const gone = selected === path || selected?.startsWith(`${path}/`);
 			await reload(gone ? null : selected);
 			tree.requestFocus(near?.key ?? null);
 			notify(
 				isFolder
-					? `Moved the folder "${name}" and its templates to the recovery folder.`
+					? `Moved the folder "${name}" and its ${itemName}s to the recovery folder.`
 					: `Moved "${name}" to the recovery folder.`,
 			);
 		} catch (error) {
 			setProblem(messageOf(error));
+		} finally {
+			mutating.current = false;
 		}
 	};
 
 	const q = query.trim().toLowerCase();
 	const matches = (label: string) =>
 		q === "" || label.toLowerCase().includes(q);
-	const visibleTemplate = (t: TemplateEntry) => matches(t.label);
+	const displayName = (t: TemplateEntry) =>
+		(blocksTab ? blockDesign(t.note)?.name : undefined) || t.name;
+	const visibleTemplate = (t: TemplateEntry) =>
+		matches(t.label) || matches(displayName(t));
 	const visibleFolder = (label: string) =>
 		matches(label) ||
 		(list?.templates ?? []).some(
@@ -575,7 +647,7 @@ export function TemplateManager({
 								{writable &&
 									rowMenu(f.path, f.name, [
 										{
-											text: "New template here",
+											text: `New ${itemName} here`,
 											run: () =>
 												guard(() =>
 													setPrompt({ kind: "new-template", folder: f.label }),
@@ -633,10 +705,10 @@ export function TemplateManager({
 								onClick={() => guard(() => choose(t.path, t.folder))}
 							>
 								<FileText aria-hidden="true" />
-								<span>{t.name}</span>
+								<span>{displayName(t)}</span>
 							</button>
 							{writable &&
-								rowMenu(t.path, t.name, [
+								rowMenu(t.path, displayName(t), [
 									{
 										text: "Rename",
 										run: () =>
@@ -644,22 +716,26 @@ export function TemplateManager({
 												setPrompt({
 													kind: "rename",
 													path: t.path,
-													initial: t.name,
+													initial: displayName(t),
 													isFolder: false,
 												}),
 											),
 									},
-									{
-										text: "Duplicate",
-										run: () => guard(() => void duplicate(t.path)),
-									},
+									...(!blocksTab
+										? [
+												{
+													text: "Duplicate",
+													run: () => guard(() => void duplicate(t.path)),
+												},
+											]
+										: []),
 									{
 										text: "Delete",
 										run: () =>
 											guard(() =>
 												setRemoving({
 													path: t.path,
-													name: t.name,
+													name: displayName(t),
 													isFolder: false,
 												}),
 											),
@@ -683,17 +759,9 @@ export function TemplateManager({
 	const empty =
 		list !== null && list.templates.length === 0 && list.folders.length === 0;
 
-	return (
-		<>
-			<ManagerDialog
-				open={open}
-				onRequestClose={() => guard(onClose)}
-				kind="template-manager"
-				focusRequest={focusRequest}
-				className="tpl-manager"
-				title="Template manager"
-				description="Add, edit, organise and preview templates for new content."
-			>
+	const panel = (
+		<TabsContent value={tab} asChild>
+			<div className="flex min-h-0 flex-col gap-2">
 				<div className="tpl-toolbar">
 					<Button
 						size="sm"
@@ -703,7 +771,7 @@ export function TemplateManager({
 							guard(() => setPrompt({ kind: "new-template", folder }))
 						}
 					>
-						<Plus aria-hidden="true" /> New template
+						<Plus aria-hidden="true" /> New {itemName}
 					</Button>
 					<Button
 						size="sm"
@@ -725,7 +793,7 @@ export function TemplateManager({
 				</div>
 				{!writable && (
 					<p className="tpl-note">
-						This vault is read-only, so templates can only be viewed.
+						This vault is read-only, so {itemName}s can only be viewed.
 					</p>
 				)}
 				{loadError && (
@@ -738,96 +806,158 @@ export function TemplateManager({
 						{problem}
 					</p>
 				)}
-				<div className="tpl-body">
+				<div className="tpl-body flex-1">
 					<div className="tpl-side">
 						<Input
-							aria-label="Search templates by name or path"
-							placeholder="Search templates"
+							aria-label={`Search ${itemName}s by name or path`}
+							placeholder={`Search ${itemName}s`}
 							value={query}
 							onChange={(event) => setQuery(event.target.value)}
 						/>
 						<nav
-							aria-label="Templates"
+							aria-label={libraryName}
 							className="tpl-nav"
 							ref={tree.rootRef}
 							onKeyDown={tree.onKeyDown}
 						>
 							{/* biome-ignore lint/a11y/noNoninteractiveElementToInteractiveRole: an ARIA tree */}
-							<ul className="tpl-tree" role="tree" aria-label="Templates">
+							<ul className="tpl-tree" role="tree" aria-label={libraryName}>
 								{renderLevel("", 1)}
 							</ul>
 						</nav>
-						<details className="tpl-disclosure">
-							<summary>
-								Folder rules{assigned.length === 0 && " · None"}
-							</summary>
-							{ruleError && (
-								<p role="alert" className="tpl-error">
-									{ruleError}
-								</p>
-							)}
-							{assigned.map((rule) => {
-								const label = rule.folder || VAULT_ROOT;
-								return (
-									<div className="tpl-rule" key={rule.folder}>
-										<span>
-											{label} → {entry?.label}
-										</span>
-										<label
-											htmlFor={`tpl-inherit-${encodeURIComponent(rule.folder)}`}
-											className="flex items-center gap-2"
-										>
-											<Checkbox
-												id={`tpl-inherit-${encodeURIComponent(rule.folder)}`}
-												checked={rule.subfolders}
+						{!blocksTab && (
+							<details className="tpl-disclosure">
+								<summary>
+									Folder rules{assigned.length === 0 && " · None"}
+								</summary>
+								{ruleError && (
+									<p role="alert" className="tpl-error">
+										{ruleError}
+									</p>
+								)}
+								{assigned.map((rule) => {
+									const label = rule.folder || VAULT_ROOT;
+									return (
+										<div className="tpl-rule" key={rule.folder}>
+											<span>
+												{label} → {entry?.label}
+											</span>
+											<label
+												htmlFor={`tpl-inherit-${encodeURIComponent(rule.folder)}`}
+												className="flex items-center gap-2"
+											>
+												<Checkbox
+													id={`tpl-inherit-${encodeURIComponent(rule.folder)}`}
+													checked={rule.subfolders}
+													disabled={!editable || ruleBusy}
+													onCheckedChange={(checked) =>
+														void changeRules(rule.folder, {
+															...rule,
+															subfolders: checked === true,
+														})
+													}
+												/>
+												Include subfolders
+											</label>
+											<Button
+												size="sm"
+												variant="ghost"
 												disabled={!editable || ruleBusy}
-												onCheckedChange={(checked) =>
-													void changeRules(rule.folder, {
-														...rule,
-														subfolders: checked === true,
-													})
-												}
-											/>
-											Include subfolders
-										</label>
-										<Button
-											size="sm"
-											variant="ghost"
-											disabled={!editable || ruleBusy}
-											aria-label={`Remove rule for ${label}`}
-											onClick={() => void changeRules(rule.folder)}
-										>
-											Remove
-										</Button>
-									</div>
-								);
-							})}
-							<Button
-								size="sm"
-								variant="outline"
-								disabled={!entry || !editable || ruleBusy}
-								onClick={() => entry && setPicker(entry.path)}
-							>
-								<Plus aria-hidden="true" /> Add rule
-							</Button>
-						</details>
+												aria-label={`Remove rule for ${label}`}
+												onClick={() => void changeRules(rule.folder)}
+											>
+												Remove
+											</Button>
+										</div>
+									);
+								})}
+								<Button
+									size="sm"
+									variant="outline"
+									disabled={!entry || !editable || ruleBusy}
+									onClick={() => entry && setPicker(entry.path)}
+								>
+									<Plus aria-hidden="true" /> Add rule
+								</Button>
+							</details>
+						)}
 						{list === null && !loadError && (
-							<p className="manager-empty">Loading templates…</p>
+							<p className="manager-empty">Loading {itemName}s…</p>
 						)}
 						{empty && (
 							<p className="manager-empty">
-								No templates yet. Add one with New template, or save a note as a
-								template from its menu.
+								{blocksTab
+									? "No block designs yet. Add one with New block design."
+									: "No templates yet. Add one with New template, or save a note as a template from its menu."}
 							</p>
 						)}
 					</div>
 					<div className="tpl-main">
 						{!entry && (
 							<div className="tpl-empty">
-								<p className="manager-empty">Choose a template to edit it.</p>
+								<p className="manager-empty">Choose a {itemName} to edit it.</p>
 							</div>
 						)}
-						{entry && (
+						{blocksTab && entry && (
+							<>
+								<div className="tpl-path">
+									<strong>{design?.name || entry.label}</strong>
+								</div>
+								{entry.problem || !design || !readable?.ok ? (
+									<p role="alert" className="tpl-error">
+										{entry.problem ??
+											"This file does not contain a supported block design."}
+									</p>
+								) : (
+									<>
+										<BlockDesignEditor
+											design={designDraft ?? design}
+											editable={editable && !saving}
+											onRename={() =>
+												guard(() =>
+													setPrompt({
+														kind: "rename",
+														path: entry.path,
+														initial: displayName(entry),
+														isFolder: false,
+													}),
+												)
+											}
+											onChange={(next) => {
+												setDesignDraft(next);
+												setDirty(true);
+												setProblem(null);
+											}}
+										/>
+										<div className="tpl-actions">
+											{writable && (
+												<Button
+													size="sm"
+													disabled={!dirty || saving}
+													onClick={() => void save()}
+												>
+													Save
+												</Button>
+											)}
+											{onNewNoteFromBlock && (
+												<Button
+													size="sm"
+													variant="outline"
+													disabled={!writable || saving}
+													onClick={() => guard(() => onNewNoteFromBlock(entry))}
+												>
+													Use in new note
+												</Button>
+											)}
+											{dirty && (
+												<span className="tpl-note">Unsaved changes</span>
+											)}
+										</div>
+									</>
+								)}
+							</>
+						)}
+						{!blocksTab && entry && (
 							<>
 								<div className="tpl-path">
 									<strong>{entry.label}</strong>
@@ -1026,6 +1156,33 @@ export function TemplateManager({
 						)}
 					</div>
 				</div>
+			</div>
+		</TabsContent>
+	);
+
+	return (
+		<>
+			<ManagerDialog
+				open={open}
+				onRequestClose={() => guard(onClose)}
+				kind="template-manager"
+				focusRequest={focusRequest}
+				className="tpl-manager"
+				title="Template manager"
+				description="Organise note templates and custom block designs."
+			>
+				<Tabs
+					className="min-h-0 gap-2"
+					value={tab}
+					onValueChange={changeTab}
+					activationMode="manual"
+				>
+					<TabsList aria-label="Template manager">
+						<TabsTrigger value="templates">Templates</TabsTrigger>
+						<TabsTrigger value="blocks">Blocks</TabsTrigger>
+					</TabsList>
+					{panel}
+				</Tabs>
 			</ManagerDialog>
 			{picker && (
 				<FolderPickerDialog
@@ -1052,10 +1209,16 @@ export function TemplateManager({
 						: prompt?.kind === "rename"
 							? prompt.isFolder
 								? "Rename folder"
-								: "Rename template"
-							: "New template"
+								: `Rename ${itemName}`
+							: `New ${itemName}`
 				}
-				label={prompt?.kind === "new-folder" ? "Folder name" : "Template name"}
+				label={
+					prompt?.kind === "new-folder"
+						? "Folder name"
+						: blocksTab
+							? "Block design name"
+							: "Template name"
+				}
 				description={
 					prompt && prompt.kind !== "rename" && prompt.folder !== ""
 						? `It will go in ${prompt.folder}.`
@@ -1073,9 +1236,11 @@ export function TemplateManager({
 			<ConfirmDialog
 				open={removing !== null}
 				title={
-					removing?.isFolder ? "Delete this folder?" : "Delete this template?"
+					removing?.isFolder
+						? "Delete this folder?"
+						: `Delete this ${itemName}?`
 				}
-				description={`"${removing?.name ?? ""}"${removing?.isFolder ? " and everything in it" : ""} will be taken out of the template list. The files are kept in the vault's hidden recovery folder, not erased.`}
+				description={`"${removing?.name ?? ""}"${removing?.isFolder ? " and everything in it" : ""} will be taken out of the ${itemName} list. The files are kept in the vault's hidden recovery folder, not erased.`}
 				confirmLabel="Delete"
 				onConfirm={() => void remove()}
 				onCancel={() => setRemoving(null)}

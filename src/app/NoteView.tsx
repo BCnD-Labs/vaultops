@@ -22,8 +22,14 @@ import {
 	TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { REMOVED_BUTTON_TARGET, resolveButtonTarget } from "../core/buttons";
+import type { Note } from "../core/note-format";
+import { blockDesign, copyBlockDesign } from "../core/notes/block-designs";
 import { findName, type Props } from "../core/notes/properties";
-import { listTemplates, type TemplateEntry } from "../core/notes/templates";
+import {
+	BLOCK_DESIGNS,
+	listTemplates,
+	type TemplateEntry,
+} from "../core/notes/templates";
 import type { ResourceType } from "../core/resources/resources";
 import { findTypeTemplate } from "../core/types/new-note";
 import { newViewAttrs } from "../core/views/view-attrs";
@@ -321,6 +327,38 @@ export function NoteView({
 		});
 	};
 	const buttonTemplates = featureEnabled("templates") ? templates : undefined;
+	const listCustomBlocks =
+		canTemplate && templates && !locked
+			? async () => {
+					const { templates: entries } = await listTemplates(
+						templates.host,
+						BLOCK_DESIGNS,
+					);
+					return entries.flatMap(({ note, path, folder, name }) => {
+						const design = blockDesign(note);
+						return note && design && checkBlocks(note.blocks).ok
+							? [
+									{
+										note,
+										path,
+										folder,
+										name: design.name || name,
+										icon: design.icon,
+									},
+								]
+							: [];
+					});
+				}
+			: undefined;
+	const insertCustomBlock = (note: Note, request: TemplateRequest) => {
+		const blocks = copyBlockDesign(note);
+		const firstBody = blocks.find((block) => block.type === "paragraph")?.id;
+		request.insert(
+			blocksToDoc(blocks).content ?? [],
+			firstBody ? { blockId: firstBody, offset: 0 } : null,
+			false,
+		);
+	};
 	const runButton: RunButton = async ({ action, target }, request) => {
 		if (action === "command") {
 			onButtonCommand?.(target);
@@ -593,6 +631,10 @@ export function NoteView({
 							}
 						}
 						onChooseTemplate={canTemplate ? setPicker : undefined}
+						customBlocks={listCustomBlocks}
+						onInsertCustomBlock={
+							listCustomBlocks ? insertCustomBlock : undefined
+						}
 						onChooseFrame={canFrame ? setFramePicker : undefined}
 						links={links}
 						featureOn={featureEnabled}

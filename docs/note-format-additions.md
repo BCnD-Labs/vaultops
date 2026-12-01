@@ -404,6 +404,21 @@ Fixture: `test-fixtures/columns.vnote` (round-trips byte for byte in
 Fixture: `test-fixtures/template.vnote` (a normal note with placeholders; read
 back through the template list in `src/core/notes/templates.test.ts`).
 
+### Custom block designs
+
+- The Template Manager's Blocks tab stores designs as ordinary note files in
+  `.vaultops/blocks/<name>.vnote`. Folders can nest and the app creates the
+  storage directory on the first write. The vault treats it as hidden app data,
+  just like `.vaultops/templates/`.
+- Each design holds one top-level `customBlock` with its name, icon and style.
+  Its optional sections are heading toggles with hints and empty bodies. A
+  design without sections starts with an empty callout body.
+- The slash menu's Custom blocks group and the Manager's Use in new note
+  action both copy the block and its children with fresh IDs. Section titles
+  and hints are copied verbatim. Copies are independent of the design file.
+- Deleting a design or folder, or replacing a saved design, keeps the old file
+  under `.vaultops/recovery/<time>/blocks/<its path>`.
+
 ## Resources (storage layout, no new block type)
 
 - **Where they live:** `.vaultops/resources/`, created the first time a type is

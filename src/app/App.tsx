@@ -13,6 +13,7 @@ import {
 	parseNote,
 	prepareSave,
 } from "../core/note-format";
+import { blockDesign, copyBlockDesign } from "../core/notes/block-designs";
 import type { Placement } from "../core/notes/block-move";
 import type { CanvasTemplate } from "../core/notes/canvas-templates";
 import { duplicateNote } from "../core/notes/duplicate";
@@ -980,6 +981,24 @@ export function App({ host }: { host: Host }) {
 			});
 	};
 
+	const startNoteFromBlock = (entry: TemplateEntry) => {
+		const design = blockDesign(entry.note);
+		if (!entry.note || !design) return;
+		const title = design.name || entry.name;
+		const blocks = copyBlockDesign(entry.note);
+		const firstBody = blocks.find((block) => block.type === "paragraph")?.id;
+		void createFromTemplate(
+			{
+				blocks,
+				props: {},
+				title,
+				cursor: firstBody ? { blockId: firstBody, offset: 0 } : null,
+				source: "block design",
+			},
+			title,
+		);
+	};
+
 	// "New <Type>": the type's template (or a blank note) through the same prompt
 	// and create flow, with the type's fields asked in the same dialog.
 	const startNoteOfType = async (type: ResourceType, inFolder?: string) => {
@@ -1012,7 +1031,7 @@ export function App({ host }: { host: Host }) {
 	};
 
 	const createFromTemplate = async (
-		filled: ReturnType<typeof fillTemplate>,
+		filled: ReturnType<typeof fillTemplate> & { source?: "block design" },
 		defaultTitle: string,
 		folder = newNoteFolder(
 			selection.kind === "folder" ? selection.value : "",
@@ -1026,7 +1045,7 @@ export function App({ host }: { host: Host }) {
 		},
 	) => {
 		if (!view || !writable || creating.current) return;
-		const { blocks, cursor } = filled;
+		const { blocks, cursor, source = "template" } = filled;
 		let { props } = filled;
 		let header: NoteHeader | undefined;
 		if (typed) {
@@ -1083,7 +1102,7 @@ export function App({ host }: { host: Host }) {
 				notify(
 					typed
 						? `Created "${title}".`
-						: `Created "${title}" from the template.`,
+						: `Created "${title}" from the ${source}.`,
 				);
 			} catch (e) {
 				setError(e instanceof Error ? e.message : String(e));
@@ -2570,6 +2589,7 @@ export function App({ host }: { host: Host }) {
 							open={!!templatesRequest}
 							focusRequest={templatesRequest}
 							onNewNoteFromTemplate={startNoteFromTemplate}
+							onNewNoteFromBlock={startNoteFromBlock}
 							onClose={() => setTemplatesRequest(undefined)}
 						/>
 						{templatePrompt.dialog}

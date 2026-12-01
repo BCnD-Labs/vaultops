@@ -8,7 +8,8 @@ import {
 	parseNote,
 	prepareSave,
 } from "../note-format";
-import { nameKey } from "../vault-path/vault-path";
+import { checkVaultPath, nameKey } from "../vault-path/vault-path";
+import { attrsOf } from "./canvas-ops";
 import { previewOf } from "./scan";
 import {
 	formatTemplateDate,
@@ -20,6 +21,11 @@ import { moveToRecovery } from "./trash";
 
 /** Where templates live: ordinary note files, hidden from the tree and search. */
 export { TEMPLATES };
+export const BLOCK_DESIGNS = ".vaultops/blocks";
+type Collection = typeof TEMPLATES | typeof BLOCK_DESIGNS;
+
+const itemOf = (root: Collection) =>
+	root === BLOCK_DESIGNS ? "block design" : "template";
 
 export interface TemplateEntry {
 	/** The template's name (the file name without `.vnote`). */
@@ -59,20 +65,35 @@ const stem = (file: string) =>
 const byLabel = (a: { label: string }, b: { label: string }) =>
 	a.label.localeCompare(b.label, undefined, { sensitivity: "base" });
 
-const inside = (path: string) => path.startsWith(`${TEMPLATES}/`);
-const relOf = (path: string) => path.slice(TEMPLATES.length + 1);
+const inside = (root: Collection, path: string) =>
+	path.startsWith(`${root}/`) && checkVaultPath(path).ok;
 const join = (folder: string, name: string) =>
 	folder === "" ? name : `${folder}/${name}`;
-const dirOf = (folder: string) =>
-	folder === "" ? TEMPLATES : `${TEMPLATES}/${folder}`;
 const parentOf = (path: string) =>
 	path.slice(0, Math.max(0, path.lastIndexOf("/")));
 const baseOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+const dirOf = (root: Collection, folder: string) =>
+	folder === "" ? root : `${root}/${folder}`;
+const recoveryName = (root: Collection, path: string) =>
+	`${baseOf(root)}/${path.slice(root.length + 1)}`;
+
+const readableNote = (
+	parsed: ReturnType<typeof parseNote> | null,
+	root: Collection,
+) =>
+	parsed?.note &&
+	parsed.skippedLines.length === 0 &&
+	!parsed.problems.some(
+		(problem) => root === BLOCK_DESIGNS || problem.kind === "newer-version",
+	)
+		? parsed.note
+		: null;
 
 async function readEntry(
 	host: Host,
 	path: string,
 	folder: string,
+	root: Collection,
 ): Promise<TemplateEntry> {
 	const name = stem(baseOf(path));
 	const base = { name, folder, label: join(folder, name), path };
@@ -82,35 +103,37 @@ async function readEntry(
 	} catch {
 		parsed = null;
 	}
-	if (
-		!parsed?.note ||
-		parsed.skippedLines.length > 0 ||
-		parsed.problems.some((p) => p.kind === "newer-version")
-	) {
+	const note = readableNote(parsed, root);
+	if (!note) {
 		return {
 			...base,
 			note: null,
 			preview: "",
-			problem: "This template could not be read, so it can't be used.",
+			problem: `This ${itemOf(root)} could not be read, so it can't be used.`,
 		};
 	}
-	return { ...base, note: parsed.note, preview: previewOf(parsed.note.blocks) };
+	return { ...base, note, preview: previewOf(note.blocks) };
 }
 
-async function walk(host: Host, folder: string, into: TemplateList) {
-	const dir = folder === "" ? TEMPLATES : `${TEMPLATES}/${folder}`;
+async function walk(
+	host: Host,
+	folder: string,
+	into: TemplateList,
+	root: Collection,
+) {
+	const dir = dirOf(root, folder);
 	for (const entry of await host.list(dir)) {
 		if (entry.kind === "folder") {
 			const label = join(folder, entry.name);
 			into.folders.push({
 				name: entry.name,
 				label,
-				path: `${TEMPLATES}/${label}`,
+				path: `${root}/${label}`,
 			});
-			await walk(host, label, into);
+			await walk(host, label, into, root);
 		} else if (entry.name.toLowerCase().endsWith(NOTE_EXT)) {
 			into.templates.push(
-				await readEntry(host, `${dir}/${entry.name}`, folder),
+				await readEntry(host, `${dir}/${entry.name}`, folder, root),
 			);
 		}
 	}
@@ -120,10 +143,13 @@ async function walk(host: Host, folder: string, into: TemplateList) {
  * Every template and folder, sorted by name. A file that can't be read is
  * listed with a problem, never hidden.
  */
-export async function listTemplates(host: Host): Promise<TemplateList> {
+export async function listTemplates(
+	host: Host,
+	root: Collection = TEMPLATES,
+): Promise<TemplateList> {
 	const list: TemplateList = { folders: [], templates: [] };
-	if ((await host.kindOf(TEMPLATES)) !== "folder") return list;
-	await walk(host, "", list);
+	if ((await host.kindOf(root)) !== "folder") return list;
+	await walk(host, "", list, root);
 	list.folders.sort(byLabel);
 	list.templates.sort(byLabel);
 	return list;
@@ -133,12 +159,42 @@ export type SaveTemplateResult =
 	| { ok: true; path: string; replaced: boolean }
 	| { ok: false; reason: "exists" | "invalid"; message: string };
 
-async function ensureFolder(host: Host, rel: string) {
-	await host.makeFolder(TEMPLATES);
-	let at = TEMPLATES;
-	for (const part of rel.split("/").filter(Boolean)) {
-		at = `${at}/${part}`;
-		if ((await host.kindOf(at)) === null) await host.makeFolder(at);
+async function ensureFolder(host: Host, rel: string, root: Collection) {
+	const dir = dirOf(root, rel);
+	if (!checkVaultPath(dir).ok) throw new Error("Invalid folder path.");
+	await host.makeFolder(dir);
+}
+
+async function replaceEntry(
+	host: Host,
+	path: string,
+	target: string,
+	text: string,
+	root: Collection,
+	now?: Date,
+) {
+	const { recoveryPath } = await moveToRecovery(
+		host,
+		path,
+		recoveryName(root, path),
+		now,
+	);
+	const draftPath = `${parentOf(recoveryPath)}/draft-${crypto.randomUUID()}${NOTE_EXT}`;
+	try {
+		// Installing the complete draft through move also refuses a file that
+		// appeared at the target while the previous version went to recovery.
+		await host.writeTextAtomic(draftPath, text);
+		await host.move(draftPath, target);
+	} catch (error) {
+		try {
+			await host.move(recoveryPath, path);
+		} catch {
+			throw new Error(
+				`The ${itemOf(root)} could not be saved. Its previous version is in ${recoveryPath}.`,
+				{ cause: error },
+			);
+		}
+		throw error;
 	}
 }
 
@@ -153,15 +209,21 @@ export async function saveTemplate(
 	host: Host,
 	name: string,
 	source: Note,
-	options: { folder?: string; replace?: boolean; now?: Date } = {},
+	options: {
+		folder?: string;
+		replace?: boolean;
+		now?: Date;
+		root?: Collection;
+	} = {},
 ): Promise<SaveTemplateResult> {
+	const root = options.root ?? TEMPLATES;
 	const title = name.trim();
 	const folder = options.folder ?? "";
 	if (title === "") {
 		return {
 			ok: false,
 			reason: "invalid",
-			message: "Give the template a name.",
+			message: `Give the ${itemOf(root)} a name.`,
 		};
 	}
 	if (source.header.kind === "canvas") {
@@ -183,8 +245,8 @@ export async function saveTemplate(
 			message: `This note can't be saved as a template:\n${describeSaveProblems(check.problems)}`,
 		};
 	}
-	await ensureFolder(host, folder);
-	const dir = dirOf(folder);
+	await ensureFolder(host, folder, root);
+	const dir = dirOf(root, folder);
 	const files = (await host.list(dir)).map((entry) => entry.name);
 	const key = nameKey(safeName(title, NOTE_EXT));
 	const same = files.find((file) => nameKey(stem(file)) === key);
@@ -192,37 +254,37 @@ export async function saveTemplate(
 		return {
 			ok: false,
 			reason: "exists",
-			message: `A template called "${stem(same)}" already exists here.`,
+			message: `A ${itemOf(root)} called "${stem(same)}" already exists here.`,
 		};
-	}
-	if (same) {
-		await moveToRecovery(
-			host,
-			`${dir}/${same}`,
-			`templates/${join(folder, same)}`,
-			options.now,
-		);
 	}
 	const path = `${dir}/${fileNameFor(
 		title,
 		files.filter((f) => f !== same),
 	)}`;
-	await host.writeTextAtomic(path, check.text);
+	if (same)
+		await replaceEntry(
+			host,
+			`${dir}/${same}`,
+			path,
+			check.text,
+			root,
+			options.now,
+		);
+	else await host.writeTextAtomic(path, check.text);
 	return { path, ok: true, replaced: Boolean(same) };
 }
 
-export async function readTemplate(host: Host, path: string): Promise<Note> {
-	if (!inside(path) || (await host.kindOf(path)) !== "file") {
-		throw new Error("That template was not found.");
+export async function readTemplate(
+	host: Host,
+	path: string,
+	root: Collection = TEMPLATES,
+): Promise<Note> {
+	if (!inside(root, path) || (await host.kindOf(path)) !== "file") {
+		throw new Error(`That ${itemOf(root)} was not found.`);
 	}
-	const parsed = parseNote(await host.readText(path));
-	if (
-		!parsed.note ||
-		parsed.skippedLines.length > 0 ||
-		parsed.problems.some((p) => p.kind === "newer-version")
-	)
-		throw new Error("That template could not be read.");
-	return parsed.note;
+	const note = readableNote(parseNote(await host.readText(path)), root);
+	if (!note) throw new Error(`That ${itemOf(root)} could not be read.`);
+	return note;
 }
 
 /** Write edited blocks back into an existing template, keeping its name and id. */
@@ -231,18 +293,21 @@ export async function updateTemplate(
 	path: string,
 	blocks: Block[] | undefined,
 	editHeader?: (header: Note["header"]) => Note["header"],
+	root: Collection = TEMPLATES,
 ): Promise<void> {
-	const note = await readTemplate(host, path);
+	const note = await readTemplate(host, path, root);
 	const check = prepareSave({
 		header: editHeader ? editHeader(note.header) : note.header,
 		blocks: blocks ?? note.blocks,
 	});
 	if (!check.ok) {
 		throw new Error(
-			`This template can't be saved:\n${describeSaveProblems(check.problems)}`,
+			`This ${itemOf(root)} can't be saved:\n${describeSaveProblems(check.problems)}`,
 		);
 	}
-	await host.writeTextAtomic(path, check.text);
+	if (root === BLOCK_DESIGNS)
+		await replaceEntry(host, path, path, check.text, root);
+	else await host.writeTextAtomic(path, check.text);
 }
 
 /** A folder at the top of the templates folder, or inside `parent`. */
@@ -250,11 +315,12 @@ export async function createTemplateFolder(
 	host: Host,
 	parent: string,
 	name: string,
+	root: Collection = TEMPLATES,
 ): Promise<{ path: string }> {
 	const clean = safeName(name.trim());
 	if (name.trim() === "") throw new Error("Give the folder a name.");
-	await ensureFolder(host, parent);
-	const dir = dirOf(parent);
+	await ensureFolder(host, parent, root);
+	const dir = dirOf(root, parent);
 	const taken = (await host.list(dir)).map((e) => e.name);
 	if (taken.some((t) => nameKey(t) === nameKey(clean))) {
 		throw new Error(`"${clean}" already exists here.`);
@@ -272,12 +338,14 @@ export async function renameTemplateEntry(
 	host: Host,
 	path: string,
 	newName: string,
+	root: Collection = TEMPLATES,
 ): Promise<{ path: string; notice?: string }> {
 	const title = newName.trim();
 	if (title === "") throw new Error("Give it a name.");
-	if (!inside(path)) throw new Error("That template was not found.");
+	if (!inside(root, path))
+		throw new Error(`That ${itemOf(root)} was not found.`);
 	const kind = await host.kindOf(path);
-	if (kind === null) throw new Error("That template was not found.");
+	if (kind === null) throw new Error(`That ${itemOf(root)} was not found.`);
 	const dir = parentOf(path);
 	const current = baseOf(path);
 	const others = (await host.list(dir))
@@ -298,13 +366,28 @@ export async function renameTemplateEntry(
 			? `${dir}/${safeName(title)}`
 			: `${dir}/${fileNameFor(title, others)}`;
 	if (kind === "file") {
-		const note = await readTemplate(host, path);
-		const check = prepareSave({ ...note, header: { ...note.header, title } });
-		if (!check.ok) throw new Error("That template can't be saved.");
+		const note = await readTemplate(host, path, root);
+		const blocks =
+			root === BLOCK_DESIGNS
+				? note.blocks.map((block) =>
+						block.type === "customBlock" && block.parent === null
+							? { ...block, attrs: { ...attrsOf(block), name: title } }
+							: block,
+					)
+				: note.blocks;
+		const check = prepareSave({ blocks, header: { ...note.header, title } });
+		if (!check.ok) throw new Error(`That ${itemOf(root)} can't be saved.`);
+		if (root === BLOCK_DESIGNS) {
+			await replaceEntry(host, path, target, check.text, root);
+			return { path: target };
+		}
 		await host.writeTextAtomic(path, check.text);
 	}
 	if (target !== path) await host.move(path, target);
-	const notice = await trackTemplateRuleMove(host, "template", path, target);
+	const notice =
+		root === TEMPLATES
+			? await trackTemplateRuleMove(host, "template", path, target)
+			: undefined;
 	return notice ? { path: target, notice } : { path: target };
 }
 
@@ -315,7 +398,7 @@ export async function duplicateTemplate(
 ): Promise<{ path: string }> {
 	const note = await readTemplate(host, path);
 	const dir = parentOf(path);
-	const folder = dir === TEMPLATES ? "" : relOf(dir);
+	const folder = dir === TEMPLATES ? "" : dir.slice(TEMPLATES.length + 1);
 	const taken = new Set(
 		(await host.list(dir)).map((entry) => nameKey(stem(entry.name))),
 	);
@@ -335,11 +418,12 @@ export async function removeTemplateEntry(
 	host: Host,
 	path: string,
 	now: Date = new Date(),
+	root: Collection = TEMPLATES,
 ): Promise<void> {
-	if (!inside(path) || (await host.kindOf(path)) === null) {
-		throw new Error("That template was not found.");
+	if (!inside(root, path) || (await host.kindOf(path)) === null) {
+		throw new Error(`That ${itemOf(root)} was not found.`);
 	}
-	await moveToRecovery(host, path, `templates/${relOf(path)}`, now);
+	await moveToRecovery(host, path, recoveryName(root, path), now);
 }
 
 const pad = (n: number) => String(n).padStart(2, "0");

@@ -7,7 +7,13 @@ import {
 	PopoverContent,
 	PopoverTrigger,
 } from "@/components/ui/popover";
+import {
+	type VcsNotice,
+	vcsErrorNotice,
+	vcsNotice,
+} from "../core/history/words";
 import type { Host, VcsBranch } from "../host/host";
+import { useVcsWords } from "./useVcsWords";
 
 /**
  * The vault's branches: switch, start a new one, rename the current one, or
@@ -31,12 +37,13 @@ export function BranchMenu({
 	/** Merge this branch into the current one (opens the merge review). */
 	onMerge?: (branch: string) => void;
 }) {
+	const words = useVcsWords();
 	const [open, setOpen] = useState(false);
 	const [list, setList] = useState<VcsBranch[]>([]);
 	const [name, setName] = useState("");
 	const [rename, setRename] = useState("");
 	const [busy, setBusy] = useState(false);
-	const [message, setMessage] = useState<string | null>(null);
+	const [message, setMessage] = useState<VcsNotice | null>(null);
 
 	const refresh = async () => setList(await host.vcs.branches());
 
@@ -55,7 +62,7 @@ export function BranchMenu({
 			onChanged(switched);
 			return true;
 		} catch (e) {
-			setMessage(e instanceof Error ? e.message : String(e));
+			setMessage(vcsErrorNotice(e));
 		} finally {
 			setBusy(false);
 		}
@@ -72,15 +79,15 @@ export function BranchMenu({
 		>
 			<PopoverTrigger asChild>
 				<Button variant="outline" size="sm" className="branch-menu-trigger">
-					<GitBranch aria-hidden="true" /> {current ?? "(no branch)"}
+					<GitBranch aria-hidden="true" /> {current ?? words.branch.none}
 				</Button>
 			</PopoverTrigger>
 			<PopoverContent
 				align="start"
 				className="branch-menu"
-				aria-label="Branches"
+				aria-label={words.branch.list}
 			>
-				<p className="settings-note">Switch branch</p>
+				<p className="settings-note">{words.branch.switch}</p>
 				<ul className="branch-list">
 					{list.map((b) => (
 						<li key={b.name}>
@@ -106,8 +113,8 @@ export function BranchMenu({
 								<Button
 									variant="ghost"
 									size="icon-sm"
-									aria-label={`Merge ${b.name} into ${current ?? "this branch"}`}
-									title={`Merge ${b.name} into ${current ?? "this branch"}`}
+									aria-label={words.merge.into(b.name, current)}
+									title={words.merge.into(b.name, current)}
 									disabled={busy}
 									onClick={() => {
 										setOpen(false);
@@ -121,8 +128,8 @@ export function BranchMenu({
 								<Button
 									variant="ghost"
 									size="icon-sm"
-									aria-label={`Delete branch ${b.name}`}
-									title="Delete branch (only when its work is merged)"
+									aria-label={words.branch.remove(b.name)}
+									title={words.branch.removeHint}
 									disabled={busy}
 									onClick={() =>
 										void run(() => host.vcs.deleteBranch(b.name), false)
@@ -144,13 +151,13 @@ export function BranchMenu({
 					}}
 				>
 					<Input
-						aria-label="New branch name"
-						placeholder="New branch, e.g. essay-v2"
+						aria-label={words.branch.newName}
+						placeholder={words.branch.newPlaceholder}
 						value={name}
 						onChange={(e) => setName(e.target.value)}
 					/>
 					<Button type="submit" size="sm" disabled={busy || name.trim() === ""}>
-						Create and switch
+						{words.branch.createAndSwitch}
 					</Button>
 				</form>
 				{current && (
@@ -165,8 +172,8 @@ export function BranchMenu({
 						}}
 					>
 						<Input
-							aria-label="Rename current branch"
-							placeholder={`Rename ${current}`}
+							aria-label={words.branch.renameCurrent}
+							placeholder={words.branch.rename(current)}
 							value={rename}
 							onChange={(e) => setRename(e.target.value)}
 						/>
@@ -182,7 +189,7 @@ export function BranchMenu({
 				)}
 				{message && (
 					<p role="alert" className="notice">
-						{message}
+						{vcsNotice(words, message)}
 					</p>
 				)}
 			</PopoverContent>

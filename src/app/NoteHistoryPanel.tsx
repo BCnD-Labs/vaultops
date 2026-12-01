@@ -8,10 +8,16 @@ import {
 	summarizeDiff,
 } from "../core/history/diff";
 import { copyBlockBack, restoreVersion } from "../core/history/restore";
+import {
+	type VcsNotice,
+	vcsErrorNotice,
+	vcsNotice,
+} from "../core/history/words";
 import { type Note, parseNote } from "../core/note-format";
 import type { Host, VcsLogEntry } from "../host/host";
 import { NoteBlocks } from "./CanvasCard";
 import { NoteDiffView } from "./NoteDiffView";
+import { useVcsWords } from "./useVcsWords";
 
 const PAGE = 30;
 
@@ -27,7 +33,7 @@ const when = (iso: string) => {
 
 type Version =
 	| { state: "loading" }
-	| { state: "error"; message: string }
+	| { state: "error"; message: VcsNotice }
 	| { state: "ready"; note: Note; compared: string; diff: NoteDiff };
 
 /**
@@ -51,22 +57,23 @@ export function NoteHistoryPanel({
 	onApply?: (
 		build: (current: Note | null) => Note,
 		label: string,
-	) => Promise<string | null>;
+	) => Promise<VcsNotice | null>;
 }) {
+	const words = useVcsWords();
 	const [enabled, setEnabled] = useState<boolean | null>(null);
 	const [entries, setEntries] = useState<VcsLogEntry[]>([]);
 	const [hasMore, setHasMore] = useState(false);
-	const [error, setError] = useState<string | null>(null);
+	const [error, setError] = useState<VcsNotice | null>(null);
 	const [picked, setPicked] = useState<VcsLogEntry | null>(null);
 	const [version, setVersion] = useState<Version | null>(null);
-	const [notice, setNotice] = useState<string | null>(null);
+	const [notice, setNotice] = useState<VcsNotice | null>(null);
 	const [show, setShow] = useState<"version" | "changes">("version");
 	const [busy, setBusy] = useState(false);
 
 	const apply = async (
 		build: (current: Note | null) => Note,
 		label: string,
-		done: string,
+		done: VcsNotice,
 	) => {
 		if (!onApply) return;
 		setBusy(true);
@@ -94,7 +101,7 @@ export function NoteHistoryPanel({
 			);
 			setHasMore(page.hasMore);
 		} catch (e) {
-			setError(e instanceof Error ? e.message : String(e));
+			setError(vcsErrorNotice(e));
 		}
 	};
 
@@ -131,7 +138,7 @@ export function NoteHistoryPanel({
 		} catch (e) {
 			setVersion({
 				state: "error",
-				message: e instanceof Error ? e.message : String(e),
+				message: vcsErrorNotice(e),
 			});
 		}
 	};
@@ -139,28 +146,23 @@ export function NoteHistoryPanel({
 	if (error)
 		return (
 			<p role="alert" className="notice">
-				{error}
+				{vcsNotice(words, error)}
 			</p>
 		);
 	if (enabled === null)
-		return <p className="settings-note">Loading history…</p>;
+		return <p className="settings-note">Loading {words.history}…</p>;
 	if (!enabled)
 		return (
 			<p className="settings-note">
-				History is off. Turn it on in Settings → History to keep versions of
-				this note.
+				{words.disabled}. {words.enableAtSettingsPath} to keep versions of this
+				note.
 			</p>
 		);
 	if (entries.length === 0)
-		return (
-			<p className="settings-note">
-				No save points include this note yet. Make a save point to keep this
-				version.
-			</p>
-		);
+		return <p className="settings-note">{words.emptyLog}</p>;
 
 	return (
-		<section className="note-history" aria-label="Note history">
+		<section className="note-history" aria-label={`Note ${words.history}`}>
 			<ol className="note-history-list">
 				{entries.map((entry) => (
 					<li key={entry.id}>
@@ -199,7 +201,7 @@ export function NoteHistoryPanel({
 					)}
 					{version.state === "error" && (
 						<p role="alert" className="notice">
-							{version.message}
+							{vcsNotice(words, version.message)}
 						</p>
 					)}
 					{version.state === "ready" && onApply && (
@@ -211,17 +213,20 @@ export function NoteHistoryPanel({
 									void apply(
 										(current) => restoreVersion(version.note, current),
 										`restoring ${when(picked.date)}`,
-										"Restored. The text it replaced is kept in history.",
+										{
+											format: (w) =>
+												`Restored. The text it replaced is ${w.preserved}.`,
+										},
 									)
 								}
 							>
-								Restore this version
+								{words.restore.version}
 							</Button>
 						</div>
 					)}
 					{notice && (
 						<p className="notice" role="status">
-							{notice}
+							{vcsNotice(words, notice)}
 						</p>
 					)}
 					{version.state === "ready" && onApply && (
@@ -269,7 +274,7 @@ export function NoteHistoryPanel({
 							clearable={false}
 							options={[
 								{ value: "version", label: "This version" },
-								{ value: "changes", label: "Changes since then" },
+								{ value: "changes", label: words.diffSinceThen },
 							]}
 							value={show}
 							onChange={(v) => setShow(v === "changes" ? "changes" : "version")}

@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { type GraphRow, layoutGraph } from "../core/history/graph";
 import type { VcsLogEntry } from "../host/host";
+import { useVcsWords } from "./useVcsWords";
 
 /** Lane colours, in order; they repeat for very busy histories. */
 const LANE_TONES = [
@@ -70,10 +71,11 @@ const when = (iso: string) => {
  * showing where branches split off and join, and branch names on their tips.
  */
 export function HistoryGraph({ entries }: { entries: VcsLogEntry[] }) {
+	const words = useVcsWords();
 	const rows = useMemo(() => layoutGraph(entries), [entries]);
 	const width = Math.max(1, ...rows.map((r) => r.width));
 	return (
-		<ol className="history-graph" aria-label="History graph">
+		<ol className="history-graph" aria-label={`${words.historyTitle} graph`}>
 			{entries.map((entry, i) => {
 				const row = rows[i] as GraphRow;
 				return (

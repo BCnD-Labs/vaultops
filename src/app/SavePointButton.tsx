@@ -8,8 +8,14 @@ import {
 } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
 import { savePointSummary } from "../core/history/summary";
+import {
+	type VcsNotice,
+	vcsErrorNotice,
+	vcsNotice,
+} from "../core/history/words";
 import type { Host, VcsStatus } from "../host/host";
 import { historyChanged } from "./change-dots";
+import { useVcsWords } from "./useVcsWords";
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
@@ -30,11 +36,12 @@ export function SavePointButton({
 	/** Open the History screen. */
 	onOpenHistory?: () => void;
 }) {
+	const words = useVcsWords();
 	const [status, setStatus] = useState<VcsStatus | null>(null);
 	const [open, setOpen] = useState(false);
 	const [message, setMessage] = useState("");
 	const [busy, setBusy] = useState(false);
-	const [notice, setNotice] = useState<string | null>(null);
+	const [notice, setNotice] = useState<VcsNotice | null>(null);
 
 	const refresh = useCallback(async () => {
 		try {
@@ -60,9 +67,10 @@ export function SavePointButton({
 		setNotice(null);
 		try {
 			if (!(await flush())) {
-				setNotice(
-					"A note couldn't be saved to disk, so no save point was made. Check the note's save status and try again.",
-				);
+				setNotice({
+					format: (w) =>
+						`A note couldn't be saved to disk, so ${w.noSavePointMade}. Check the note's save status and try again.`,
+				});
 				return;
 			}
 			// Saving open notes may have changed what there is to save.
@@ -76,10 +84,10 @@ export function SavePointButton({
 				setMessage("");
 				setOpen(false);
 			} else {
-				setNotice("Everything is already in history.");
+				setNotice({ format: (w) => w.cleanNotice });
 			}
 		} catch (error) {
-			setNotice(error instanceof Error ? error.message : String(error));
+			setNotice(vcsErrorNotice(error));
 		} finally {
 			setBusy(false);
 		}
@@ -101,12 +109,12 @@ export function SavePointButton({
 					className="save-point-button"
 					title={
 						count === 0
-							? "Everything is in history"
-							: `${plural(count, "change")} since the last save point`
+							? words.cleanTooltip
+							: `${plural(count, "change")} since ${words.lastSavePoint}`
 					}
 				>
 					<History aria-hidden="true" />
-					Save point
+					{words.savePointTitle}
 					{count > 0 && <span className="save-point-count">{count}</span>}
 				</Button>
 			</PopoverTrigger>
@@ -119,12 +127,12 @@ export function SavePointButton({
 				>
 					<p className="settings-note">
 						{count === 0
-							? "Nothing changed since the last save point."
-							: `${plural(count, "file")} changed since the last save point.`}
+							? `Nothing changed since ${words.lastSavePoint}.`
+							: `${plural(count, "file")} changed since ${words.lastSavePoint}.`}
 					</p>
 					<Textarea
-						aria-label="Save point description"
-						placeholder={summary || "Describe this save point"}
+						aria-label={words.description}
+						placeholder={summary || words.describe}
 						value={message}
 						rows={3}
 						onChange={(event) => setMessage(event.target.value)}
@@ -137,7 +145,7 @@ export function SavePointButton({
 					/>
 					{notice && (
 						<p role="alert" className="notice">
-							{notice}
+							{vcsNotice(words, notice)}
 						</p>
 					)}
 					<div className="save-point-actions">
@@ -151,11 +159,11 @@ export function SavePointButton({
 									onOpenHistory();
 								}}
 							>
-								View history
+								View {words.history}
 							</Button>
 						)}
 						<Button type="submit" size="sm" disabled={busy || count === 0}>
-							{busy ? "Saving…" : "Make save point"}
+							{busy ? words.makingSavePoint : words.makeSavePoint}
 						</Button>
 					</div>
 				</form>

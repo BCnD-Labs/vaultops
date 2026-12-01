@@ -17,6 +17,7 @@ import {
 	useState,
 } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import type { VcsNotice, VcsWords } from "../core/history/words";
 import type { Note } from "../core/note-format";
 import type { HighlightItem } from "../core/notes/highlights";
 import type { OutlineItem } from "../core/notes/outline";
@@ -32,16 +33,17 @@ import { PlannerPanel } from "./planner/PlannerPanel";
 import type { NoteRow } from "./session";
 import { TagIndex } from "./TagBrowser";
 import { useFeatures } from "./useFeature";
+import { useVcsWords } from "./useVcsWords";
 
 /** Each tab, with the feature (core/features/registry.ts) that can switch it off. */
-const TOOLS: [string, string, LucideIcon, string?][] = [
+const tools = (words: VcsWords): [string, string, LucideIcon, string?][] => [
 	["properties", "Properties", SlidersHorizontal, "tab-properties"],
 	["outline", "Outline", ListTree, "tab-outline"],
 	["highlights", "Highlights", Highlighter, "highlights"],
 	["links", "Connections", Link2, "tab-links"],
 	["tags", "Tags", Tags],
-	["history", "History", History],
-	["changes", "Changes", GitCompareArrows],
+	["history", words.historyTitle, History],
+	["changes", words.changes, GitCompareArrows],
 	["planner", "Planner", PencilLine, "planner"],
 ];
 
@@ -91,7 +93,7 @@ export function NoteTools({
 		path: string,
 		build: (current: Note | null) => Note,
 		label: string,
-	) => Promise<string | null>;
+	) => Promise<VcsNotice | null>;
 	hasNote: boolean;
 	/** Vault notes, used to list tags and counts in the Tags tool. */
 	notes?: NoteRow[];
@@ -108,7 +110,8 @@ export function NoteTools({
 	onRenameTag?: (from: string, to: string) => Promise<string | null>;
 }) {
 	const features = useFeatures();
-	const shown = TOOLS.filter(
+	const words = useVcsWords();
+	const shown = tools(words).filter(
 		([, , , feature]) => !feature || features.isEnabled(feature),
 	);
 	// A remembered tab that is switched off falls back to the first one shown.
@@ -256,7 +259,9 @@ export function NoteTools({
 						}
 					/>
 				) : (
-					<p className="settings-note">Open a note to see its history.</p>
+					<p className="settings-note">
+						Open a note to see its {words.history}.
+					</p>
 				)}
 			</TabsContent>
 			<TabsContent value="changes">

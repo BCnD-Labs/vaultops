@@ -1,5 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { sentenceCase } from "../core/history/words";
 import type { Host } from "../host/host";
+import { useVcsWords } from "./useVcsWords";
 
 /** Paths changed since the last save point (empty when history is off). */
 export const ChangedPaths = createContext<ReadonlySet<string>>(new Set());
@@ -67,20 +69,14 @@ export function useChangedPaths(
 
 /** The dot itself, with words for screen readers. */
 export function ChangeDot({ folder = false }: { folder?: boolean }) {
+	const words = useVcsWords();
+	const label = `${folder ? "has changes" : "changed"} since ${words.lastSavePoint}`;
 	return (
 		<span
 			className="change-dot"
 			role="img"
-			aria-label={
-				folder
-					? "has changes since the last save point"
-					: "changed since the last save point"
-			}
-			title={
-				folder
-					? "Has changes since the last save point"
-					: "Changed since the last save point"
-			}
+			aria-label={label}
+			title={sentenceCase(label)}
 		/>
 	);
 }

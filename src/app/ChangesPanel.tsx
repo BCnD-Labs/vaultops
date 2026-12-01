@@ -9,9 +9,15 @@ import {
 } from "../core/history/changes";
 import type { NoteDiff } from "../core/history/diff";
 import { savePointSummary } from "../core/history/summary";
+import {
+	type VcsNotice,
+	vcsErrorNotice,
+	vcsNotice,
+} from "../core/history/words";
 import type { Host, VcsChange, VcsStatus } from "../host/host";
 import { historyChanged, useChanged } from "./change-dots";
 import { NoteDiffView } from "./NoteDiffView";
+import { useVcsWords } from "./useVcsWords";
 
 type PanelHost = Pick<
 	Host,
@@ -50,6 +56,7 @@ export function ChangesPanel({
 	/** Files on disk changed (a discard): read the vault and open notes again. */
 	onFilesChanged: () => void;
 }) {
+	const words = useVcsWords();
 	const changedPaths = useChanged();
 	const [status, setStatus] = useState<VcsStatus | null>(null);
 	const [rows, setRows] = useState<Row[]>([]);
@@ -57,7 +64,7 @@ export function ChangesPanel({
 	const [open, setOpen] = useState<string | null>(null);
 	const [confirm, setConfirm] = useState<string | null>(null);
 	const [message, setMessage] = useState("");
-	const [notice, setNotice] = useState<string | null>(null);
+	const [notice, setNotice] = useState<VcsNotice | null>(null);
 	const [busy, setBusy] = useState(false);
 
 	const load = useCallback(async () => {
@@ -79,21 +86,19 @@ export function ChangesPanel({
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the dots changing means something changed on disk.
 	useEffect(() => {
-		void load().catch((e) =>
-			setNotice(e instanceof Error ? e.message : String(e)),
-		);
+		void load().catch((e) => setNotice(vcsErrorNotice(e)));
 	}, [load, changedPaths]);
 
-	if (!status) return <p className="settings-note">Loading changes…</p>;
+	if (!status) return <p className="settings-note">{words.loadingChanges}</p>;
 	if (!status.enabled)
 		return (
 			<p className="settings-note">
-				History is off. Turn it on in Settings → History to see what changed.
+				{words.disabled}. {words.enableAtSettingsPath} to see what changed.
 			</p>
 		);
 	if (rows.length === 0)
 		return (
-			<p className="settings-note">No changes since the last save point.</p>
+			<p className="settings-note">No changes since {words.lastSavePoint}.</p>
 		);
 
 	const included = rows.filter((r) => !left.has(r.change.path));
@@ -105,9 +110,10 @@ export function ChangesPanel({
 		setNotice(null);
 		try {
 			if (!(await flush())) {
-				setNotice(
-					"A note couldn't be saved to disk, so no save point was made.",
-				);
+				setNotice({
+					format: (w) =>
+						`A note couldn't be saved to disk, so ${w.noSavePointMade}.`,
+				});
 				return;
 			}
 			const paths = included.flatMap((r) =>
@@ -117,13 +123,13 @@ export function ChangesPanel({
 				message.trim() || savePointSummary(included.map((r) => r.change)),
 				paths,
 			);
-			setNotice(result.saved ? "Save point made." : "Nothing to save.");
+			setNotice({ format: (w) => (result.saved ? w.saved : w.nothingToSave) });
 			setMessage("");
 			setLeft(new Set());
 			historyChanged();
 			await load();
 		} catch (e) {
-			setNotice(e instanceof Error ? e.message : String(e));
+			setNotice(vcsErrorNotice(e));
 		} finally {
 			setBusy(false);
 		}
@@ -150,7 +156,7 @@ export function ChangesPanel({
 			historyChanged();
 			await load();
 		} catch (e) {
-			setNotice(e instanceof Error ? e.message : String(e));
+			setNotice(vcsErrorNotice(e));
 		} finally {
 			setBusy(false);
 		}
@@ -168,7 +174,8 @@ export function ChangesPanel({
 								<div className="changes-row">
 									<input
 										type="checkbox"
-										aria-label={`Include ${change.path} in the save point`}
+										aria-label={words.include(change.path)}
+										title={words.include(change.path)}
 										checked={!left.has(change.path)}
 										onChange={(e) =>
 											setLeft((old) => {
@@ -196,20 +203,20 @@ export function ChangesPanel({
 										disabled={busy}
 										onClick={() => setConfirm(change.path)}
 									>
-										Discard
+										{words.discard}
 									</Button>
 								</div>
 								{confirm === change.path && (
 									<p className="changes-confirm" role="alert">
-										Put {change.path} back to its last save point? The current
-										version is kept in the recovery folder.{" "}
+										Put {change.path} back to its last {words.savePoint}? The
+										current version is kept in the recovery folder.{" "}
 										<Button
 											size="sm"
 											variant="destructive"
 											disabled={busy}
 											onClick={() => void discard(change)}
 										>
-											Discard
+											{words.discard}
 										</Button>{" "}
 										<Button
 											size="sm"
@@ -231,13 +238,13 @@ export function ChangesPanel({
 		);
 
 	return (
-		<section className="changes-panel" aria-label="Changes">
+		<section className="changes-panel" aria-label={words.changes}>
 			{section("Notes", groups.notes)}
 			{section("Files", groups.attachments)}
 			{section("App data", groups.appData)}
 			{notice && (
 				<p className="notice" role="status">
-					{notice}
+					{vcsNotice(words, notice)}
 				</p>
 			)}
 			<form
@@ -248,11 +255,10 @@ export function ChangesPanel({
 				}}
 			>
 				<Textarea
-					aria-label="Save point description"
+					aria-label={words.description}
 					rows={2}
 					placeholder={
-						savePointSummary(included.map((r) => r.change)) ||
-						"Describe this save point"
+						savePointSummary(included.map((r) => r.change)) || words.describe
 					}
 					value={message}
 					onChange={(e) => setMessage(e.target.value)}
@@ -262,7 +268,7 @@ export function ChangesPanel({
 					size="sm"
 					disabled={busy || included.length === 0}
 				>
-					Save point ({included.length} of {rows.length})
+					{words.savePointTitle} ({included.length} of {rows.length})
 				</Button>
 			</form>
 		</section>

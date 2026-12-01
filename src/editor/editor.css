@@ -1817,3 +1817,18 @@ span.note-link-chip:hover {
 .highlight-dot {
 	color: var(--highlight-fill, var(--tone-yellow));
 }
+
+.block-history-peek {
+	border: var(--border-width) solid var(--border);
+	border-radius: var(--radius);
+	background: var(--background);
+	padding: 0.5rem 0.75rem;
+}
+
+.block-history-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.25rem;
+	margin-top: 0.5rem;
+}

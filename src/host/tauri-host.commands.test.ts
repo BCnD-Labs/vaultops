@@ -223,6 +223,16 @@ describe("tauriHost version control", () => {
 			["vcs_save_point", { message: "Packed", paths: null }],
 			["vcs_save_point", { message: "Just b", paths: ["b.vnote"] }],
 		]);
+		await tauriHost.vcs.savePartial("One block", "a.vnote", "text", "abc1234");
+		expect(invoke.mock.calls.at(-1)).toEqual([
+			"vcs_save_partial",
+			{
+				message: "One block",
+				path: "a.vnote",
+				text: "text",
+				expectedHead: "abc1234",
+			},
+		]);
 		invoke.mockResolvedValueOnce({ entries: [], hasMore: false });
 		await tauriHost.vcs.log({ skip: 50, limit: 50 });
 		expect(invoke.mock.calls.at(-1)).toEqual([

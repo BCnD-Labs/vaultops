@@ -3,6 +3,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { GitInfo, Host, VcsStatus } from "../host/host";
 
+import { historyChanged } from "./change-dots";
+
 export type HistoryHost = Pick<Host, "vcs">;
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -41,6 +43,7 @@ export function HistorySection({ host }: { host: HistoryHost }) {
 		setMessage(null);
 		try {
 			setStatus(await host.vcs.enable(name));
+			historyChanged();
 		} catch (error) {
 			setMessage(error instanceof Error ? error.message : String(error));
 		} finally {

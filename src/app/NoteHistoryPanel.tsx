@@ -11,6 +11,7 @@ import { copyBlockBack, restoreVersion } from "../core/history/restore";
 import { type Note, parseNote } from "../core/note-format";
 import type { Host, VcsLogEntry } from "../host/host";
 import { NoteBlocks } from "./CanvasCard";
+import { HISTORY_CHANGED } from "./change-dots";
 import { NoteDiffView } from "./NoteDiffView";
 
 const PAGE = 30;
@@ -102,7 +103,10 @@ export function NoteHistoryPanel({
 	useEffect(() => {
 		setPicked(null);
 		setVersion(null);
-		void load(0);
+		const refresh = () => void load(0);
+		refresh();
+		window.addEventListener(HISTORY_CHANGED, refresh);
+		return () => window.removeEventListener(HISTORY_CHANGED, refresh);
 	}, [host, path]);
 
 	const pick = async (entry: VcsLogEntry) => {

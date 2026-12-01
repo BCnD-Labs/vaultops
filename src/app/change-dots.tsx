@@ -4,7 +4,7 @@ import type { Host } from "../host/host";
 /** Paths changed since the last save point (empty when history is off). */
 export const ChangedPaths = createContext<ReadonlySet<string>>(new Set());
 
-const HISTORY_CHANGED = "vaultops:history-changed";
+export const HISTORY_CHANGED = "vaultops:history-changed";
 
 /** Tell the dots to look again now (after a save point, switch, merge…). */
 export function historyChanged(): void {

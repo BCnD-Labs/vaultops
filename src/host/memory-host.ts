@@ -511,6 +511,37 @@ export class MemoryHost implements Host {
 			await this.vcs.savePoint(`Revert "${entry.message.split("\n")[0]}"`);
 			return this.vcs.status();
 		},
+		savePartial: async (message, path, text, expectedHead) => {
+			const history = this.requireHistory();
+			if (this.merge)
+				throw new VcsError(
+					"invalid-argument",
+					"finish or cancel the merge before saving a block",
+				);
+			if (history.log.length.toString(16).padStart(40, "0") !== expectedHead)
+				throw new VcsError(
+					"invalid-argument",
+					"the last save point changed; review the block again",
+				);
+			const file = this.find(this.parts(path));
+			if (!/\.vnote$/i.test(path) || file?.kind !== "file")
+				throw new VcsError(
+					"invalid-argument",
+					"choose a regular note file inside the vault",
+				);
+			if (history.saved.get(path) === text)
+				throw new VcsError(
+					"invalid-argument",
+					"there is no isolated block change to save",
+				);
+			const next = new Map(history.saved).set(path, text);
+			history.saved = next;
+			history.log.push({
+				message: message.trim() || "Save point",
+				files: [path],
+				snapshot: new Map(next),
+			});
+		},
 		savePoint: async (message, paths) => {
 			const history = this.history;
 			if (!history)

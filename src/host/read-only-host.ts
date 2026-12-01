@@ -39,6 +39,7 @@ export function readOnlyHost(host: Host): Host {
 			renameBranch: refuse,
 			deleteBranch: refuse,
 			savePoint: refuse,
+			savePartial: refuse,
 		},
 		chooseVault: () => host.chooseVault(),
 		currentVault: () => host.currentVault(),

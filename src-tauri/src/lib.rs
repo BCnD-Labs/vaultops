@@ -61,6 +61,24 @@ fn vcs_save_point(
     vcs::save_point(&vcs::vault_root(&state)?, &message, paths.as_deref())
 }
 
+/// Make a save point from a prepared note, leaving the working file alone.
+#[tauri::command(async)]
+fn vcs_save_partial(
+    state: tauri::State<'_, VaultState>,
+    message: String,
+    path: String,
+    text: String,
+    expected_head: String,
+) -> Result<(), git_ops::GitError> {
+    vcs::save_partial(
+        &vcs::vault_root(&state)?,
+        &message,
+        &path,
+        &text,
+        &expected_head,
+    )
+}
+
 /// A page of save points, newest first; with `path`, only that file's.
 #[tauri::command(async)]
 fn vcs_log(
@@ -704,6 +722,7 @@ pub fn run() {
             vcs_status,
             vcs_enable,
             vcs_save_point,
+            vcs_save_partial,
             vcs_log,
             vcs_show,
             vcs_branches,

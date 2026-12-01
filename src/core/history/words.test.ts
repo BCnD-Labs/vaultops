@@ -15,6 +15,11 @@ it("defaults to Plain and gives both vocabularies singular and plural labels", (
 		"Commit",
 	]);
 	expect([plain.markers, git.markers]).toEqual(["Markers", "Tags"]);
+	expect([plain.block.saveAction, git.block.saveAction]).toEqual([
+		"Save this block…",
+		"Commit this block…",
+	]);
+	expect(git.block.discardDescription).toContain("the last commit");
 	expect([plain.countSavePoints(1), plain.countSavePoints(0)]).toEqual([
 		"1 save point",
 		"0 save points",
@@ -61,8 +66,11 @@ const vcsFiles = [
 	"app/SettingsScreen.tsx",
 	"app/change-dots.tsx",
 	"app/commands.ts",
+	"core/history/block-version.ts",
 	"core/history/merge-run.ts",
 	"core/history/restore-vault.ts",
+	"editor/BlockHistory.tsx",
+	"editor/NoteEditor.tsx",
 ];
 
 // These are route, section and tab IDs, including where those IDs are typed.
@@ -90,7 +98,12 @@ it.each(vcsFiles)(
 		expect(errors).toEqual([]);
 		const hardCoded: string[] = [];
 		const check = (text: string, start: number) => {
-			if (!vcsTerms.test(text) || text.startsWith("../")) return;
+			if (
+				!vcsTerms.test(text) ||
+				text.startsWith("../") ||
+				text === "@tiptap/pm/history"
+			)
+				return;
 			const lineStart = source.lastIndexOf("\n", start - 1) + 1;
 			const lineEnd = source.indexOf("\n", start);
 			const line = source.slice(lineStart, lineEnd).trim();

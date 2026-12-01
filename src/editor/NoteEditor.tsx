@@ -712,24 +712,26 @@ export function NoteEditor({
 									{blockHistory.enabled && blockId && (
 										<>
 											<DropdownMenuSeparator />
-											<DropdownMenuLabel>History</DropdownMenuLabel>
+											<DropdownMenuLabel>
+												{blockHistory.labels.heading}
+											</DropdownMenuLabel>
 											<DropdownMenuGroup>
 												<DropdownMenuItem
 													onSelect={() => blockHistory.open(blockId)}
 												>
-													Review change
+													{blockHistory.labels.review}
 												</DropdownMenuItem>
 												<DropdownMenuItem
 													disabled={!blockHistory.canChange(blockId)}
 													onSelect={() => blockHistory.open(blockId, "save")}
 												>
-													Save this block…
+													{blockHistory.labels.saveAction}
 												</DropdownMenuItem>
 												<DropdownMenuItem
 													disabled={!blockHistory.canChange(blockId)}
 													onSelect={() => blockHistory.open(blockId, "discard")}
 												>
-													Discard change
+													{blockHistory.labels.discard}
 												</DropdownMenuItem>
 											</DropdownMenuGroup>
 										</>

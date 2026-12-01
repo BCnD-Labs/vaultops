@@ -12,6 +12,7 @@ import {
 import type { DragHandleProps } from "@tiptap/extension-drag-handle-react";
 import { afterEach, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { settings } from "../app/settings";
 import { diffNotes } from "../core/history/diff";
 import { type Note, parseNote, serializeNote } from "../core/note-format";
 import { MemoryHost } from "../host/memory-host";
@@ -88,7 +89,10 @@ async function setup(history: "on" | "off" | "merge" = "on") {
 	return { host, editor, onChange, view };
 }
 
-afterEach(cleanup);
+afterEach(() => {
+	cleanup();
+	settings.reset("history.words");
+});
 
 it("opens from the grip, saves one word change, then navigates the remaining change", async () => {
 	const { host, editor, view, onChange } = await setup();
@@ -170,4 +174,19 @@ it("hides review when history is off and explains disabled actions during a merg
 			name: "Save this block…",
 		}).disabled,
 	).toBe(true);
+});
+
+it("updates the active peek and save dialog when Git words are selected", async () => {
+	const { editor } = await setup();
+	act(() => reviewBlockChange(editor, "a"));
+	const peek = await screen.findByRole("region", { name: "Block change" });
+	act(() => settings.set("history.words", "git"));
+	fireEvent.click(
+		within(peek).getByRole("button", { name: "Commit this block…" }),
+	);
+	const dialog = screen.getByRole("dialog", { name: "Commit this block" });
+	expect(
+		within(dialog).getByRole("textbox", { name: "Commit message" }),
+	).toBeTruthy();
+	expect(within(dialog).getByRole("button", { name: "Commit" })).toBeTruthy();
 });

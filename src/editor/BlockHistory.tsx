@@ -23,6 +23,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { HISTORY_CHANGED, historyChanged } from "../app/change-dots";
 import { NoteDiffView } from "../app/NoteDiffView";
+import { useVcsWords } from "../app/useVcsWords";
 import {
 	blockTree,
 	readBlockVersion,
@@ -31,6 +32,12 @@ import {
 } from "../core/history/block-version";
 import { lastSavePoint } from "../core/history/changes";
 import { diffNotes } from "../core/history/diff";
+import {
+	type VcsNotice,
+	vcsErrorNotice,
+	vcsNotice,
+	vcsWords,
+} from "../core/history/words";
 import { type Note, type NoteHeader, prepareSave } from "../core/note-format";
 import { type Host, VcsError } from "../host/host";
 import {
@@ -48,6 +55,7 @@ export interface BlockHistorySource {
 	header: NoteHeader;
 }
 
+const plain = vcsWords();
 type Action = "save" | "discard";
 type PendingAction = { mode: Action; head: string; doc: ProseMirrorNode };
 const LISTS = new Set(["bulletList", "orderedList", "taskList"]);
@@ -141,13 +149,14 @@ export function useBlockHistory(
 	slot: NoteEditorSlot,
 ) {
 	const { host, path, header } = source ?? {};
+	const words = useVcsWords();
 	const [baseline, setBaseline] = useState<Baseline | null>(null);
 	const [enabled, setEnabled] = useState(false);
-	const [loadError, setLoadError] = useState<string | null>(null);
+	const [loadError, setLoadError] = useState<VcsNotice | null>(null);
 	const [id, setId] = useState<string>();
 	const [action, setAction] = useState<PendingAction | null>(null);
 	const [message, setMessage] = useState("");
-	const [error, setError] = useState<string | null>(null);
+	const [error, setError] = useState<VcsNotice | null>(null);
 	const [busy, setBusy] = useState(false);
 	const [discarded, setDiscarded] = useState(false);
 
@@ -172,7 +181,7 @@ export function useBlockHistory(
 					return;
 				}
 				const head = await lastSavePoint(host);
-				if (!head) throw new Error("There is no save point to compare with.");
+				if (!head) throw new Error(plain.block.missingBase);
 				let text: string | null;
 				try {
 					text = await host.vcs.show(head, path);
@@ -201,7 +210,7 @@ export function useBlockHistory(
 			} catch (error) {
 				if (request !== generation) return;
 				setBaseline(null);
-				setLoadError(error instanceof Error ? error.message : String(error));
+				setLoadError(vcsErrorNotice(error));
 			}
 		};
 		void read();
@@ -310,7 +319,12 @@ export function useBlockHistory(
 					throw new Error(
 						"This block needs its enclosing layout. Review the enclosing block first.",
 					);
-				await host.vcs.savePartial(message, path, text, baseline.head);
+				await host.vcs.savePartial(
+					message.trim() || words.block.save,
+					path,
+					text,
+					baseline.head,
+				);
 				historyChanged();
 			} else {
 				const status = await host.vcs.status();
@@ -319,9 +333,7 @@ export function useBlockHistory(
 						"Finish or cancel the merge before discarding a block.",
 					);
 				if (!status.enabled || (await lastSavePoint(host)) !== baseline.head)
-					throw new Error(
-						"The last save point changed. Review the block again.",
-					);
+					throw new Error(plain.block.baseChanged);
 				if (
 					editor.isDestroyed ||
 					!editor.isEditable ||
@@ -360,7 +372,7 @@ export function useBlockHistory(
 			setAction(null);
 			setId(undefined);
 		} catch (error) {
-			setError(error instanceof Error ? error.message : String(error));
+			setError(vcsErrorNotice(error));
 			historyChanged();
 		} finally {
 			setBusy(false);
@@ -391,16 +403,15 @@ export function useBlockHistory(
 					/>
 				) : (
 					<p className="settings-note">
-						{loadError ??
-							(baseline
+						{loadError
+							? vcsNotice(words, loadError)
+							: baseline
 								? "No changes to this block."
-								: "Loading the saved version…")}
+								: words.loadingChanges}
 					</p>
 				)}
 				{baseline?.merging && (
-					<p className="settings-note">
-						Finish or cancel the merge before saving or discarding a block.
-					</p>
+					<p className="settings-note">{words.block.mergeRefusal}</p>
 				)}
 				<div className="block-history-actions">
 					<Button
@@ -409,7 +420,7 @@ export function useBlockHistory(
 						disabled={blocked}
 						onClick={() => begin("save")}
 					>
-						Save this block…
+						{words.block.saveAction}
 					</Button>
 					<Button
 						size="sm"
@@ -417,7 +428,7 @@ export function useBlockHistory(
 						disabled={blocked}
 						onClick={() => begin("discard")}
 					>
-						Discard
+						{words.discard}
 					</Button>
 					<Button
 						size="icon"
@@ -453,6 +464,7 @@ export function useBlockHistory(
 
 	return {
 		enabled: enabled && !!source,
+		labels: { heading: words.historyTitle, ...words.block },
 		canChange: (id: string) => !baseline?.merging && changesFor(id).length > 0,
 		open,
 		peek,
@@ -479,13 +491,13 @@ export function useBlockHistory(
 				>
 					<DialogTitle>
 						{action?.mode === "save"
-							? "Save this block"
-							: "Discard block change?"}
+							? words.block.save
+							: words.block.confirmDiscard}
 					</DialogTitle>
 					<DialogDescription>
 						{action?.mode === "save"
-							? "Create a save point for this block and any blocks inside it."
-							: "Restore this block from the last save point. You can undo this in the editor."}
+							? words.block.saveDescription
+							: words.block.discardDescription}
 					</DialogDescription>
 					<form
 						onSubmit={(event) => {
@@ -495,21 +507,20 @@ export function useBlockHistory(
 					>
 						{action?.mode === "save" && (
 							<Textarea
-								aria-label="Save point description"
+								aria-label={words.description}
 								rows={3}
-								placeholder="Describe this save point"
+								placeholder={words.describe}
 								value={message}
 								onChange={(event) => setMessage(event.target.value)}
 							/>
 						)}
 						{(error || stale) && (
 							<p role="alert" className="notice">
-								{error ??
-									"The note or save point changed. Review the block again."}
+								{error ? vcsNotice(words, error) : words.block.stale}
 							</p>
 						)}
 						{baseline?.merging && (
-							<p role="status">Finish or cancel the merge before continuing.</p>
+							<p role="status">{words.block.mergeRefusal}</p>
 						)}
 						<div className="block-history-actions">
 							<Button
@@ -528,11 +539,13 @@ export function useBlockHistory(
 								variant={action?.mode === "discard" ? "destructive" : "default"}
 								disabled={blocked || stale}
 							>
-								{busy
-									? "Working…"
-									: action?.mode === "save"
-										? "Make save point"
-										: "Discard change"}
+								{action?.mode === "save"
+									? busy
+										? words.makingSavePoint
+										: words.makeSavePoint
+									: busy
+										? "Discarding…"
+										: words.block.discard}
 							</Button>
 						</div>
 					</form>

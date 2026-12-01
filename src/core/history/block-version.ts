@@ -12,7 +12,7 @@ export function readBlockVersion(text: string): Note {
 	const { note, problems } = parseNote(text);
 	if (!note || problems.length || note.header.kind === "canvas")
 		throw new Error(
-			"This version of the note cannot be used for block history.",
+			"This version of the note cannot be used for block changes.",
 		);
 	return note;
 }

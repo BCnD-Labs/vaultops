@@ -7,9 +7,8 @@ import {
 	vcsNotice,
 } from "../core/history/words";
 import type { GitInfo, Host, VcsStatus } from "../host/host";
-import { useVcsWords } from "./useVcsWords";
-
 import { historyChanged } from "./change-dots";
+import { useVcsWords } from "./useVcsWords";
 
 export type HistoryHost = Pick<Host, "vcs">;
 

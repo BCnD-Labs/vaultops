@@ -1,6 +1,6 @@
 ---
 title: Headings, lists, callouts and other text blocks
-summary: The everyday blocks: headings, lists, tasks, quotes, callouts, dropdowns, toggles, dividers, columns, dates and a table of contents.
+summary: The everyday blocks: headings, lists, tasks, quotes, callouts, dropdowns, toggles, dividers, columns, dates, a table of contents and custom blocks.
 section: editor
 last_reviewed: 2026-12-01
 related:
@@ -17,6 +17,7 @@ sources:
   - src/editor/table-of-contents.ts
   - src/editor/task-block.ts
   - src/editor/date-chip.tsx
+  - src/editor/custom-block.tsx
   - docs/note-format-additions.md
 ---
 
@@ -97,6 +98,20 @@ bulleted list at your cursor. It is an ordinary list: edit it freely.
 - It doesn't update by itself. To refresh it, delete it and insert it again.
 - The entries are plain text, not links to the headings.
 - A note with no headings shows "No headings yet" and nothing is inserted.
+
+## Custom blocks
+
+A custom block has a visible edge and a title bar with a name and an icon. It
+holds either collapsible **sections** (headings that fold, with grey hint text
+that shows while a section is empty) or ordinary blocks, like a callout.
+
+- The whole block drags, moves and is deleted as one piece.
+- You can drag ordinary blocks into and out of its sections.
+- Section titles stay out of the Outline and the table of contents.
+
+> **Note:** There's no way to add a custom block from the slash menu yet, and
+> custom blocks use a plain built-in look for now. Notes that already contain
+> one show and edit it as described above.
 
 ## Related
 

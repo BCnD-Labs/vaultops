@@ -207,6 +207,13 @@ export interface VcsHost {
 	 * `saved: false`. The caller saves open notes to disk first.
 	 */
 	savePoint(message: string, paths?: string[]): Promise<SavePointResult>;
+	/** Commit prepared note text against expectedHead without writing the working file. */
+	savePartial(
+		message: string,
+		path: string,
+		text: string,
+		expectedHead: string,
+	): Promise<void>;
 	/**
 	 * A page of save points on the current branch, newest first: skip `skip`,
 	 * then up to `limit` (at most 200). With `path`, only those that changed

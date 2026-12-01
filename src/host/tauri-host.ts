@@ -117,6 +117,8 @@ export const tauriHost: Host = {
 			vcsCall<VaultRestore>("vcs_restore_vault", { commit }),
 		undoSavePoint: (commit) =>
 			vcsCall<VcsStatus>("vcs_undo_save_point", { commit }),
+		savePartial: (message, path, text, expectedHead) =>
+			vcsCall<void>("vcs_save_partial", { message, path, text, expectedHead }),
 		savePoint: (message, paths) =>
 			vcsCall<SavePointResult>("vcs_save_point", {
 				message,

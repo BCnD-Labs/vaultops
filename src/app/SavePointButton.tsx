@@ -14,7 +14,7 @@ import {
 	vcsNotice,
 } from "../core/history/words";
 import type { Host, VcsStatus } from "../host/host";
-import { historyChanged } from "./change-dots";
+import { HISTORY_CHANGED, historyChanged } from "./change-dots";
 import { useVcsWords } from "./useVcsWords";
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -55,7 +55,11 @@ export function SavePointButton({
 		void refresh();
 		const onFocus = () => void refresh();
 		window.addEventListener("focus", onFocus);
-		return () => window.removeEventListener("focus", onFocus);
+		window.addEventListener(HISTORY_CHANGED, onFocus);
+		return () => {
+			window.removeEventListener("focus", onFocus);
+			window.removeEventListener(HISTORY_CHANGED, onFocus);
+		};
 	}, [refresh]);
 
 	if (!status?.enabled) return null;

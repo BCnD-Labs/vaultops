@@ -283,12 +283,6 @@ pub fn save_point(
         return Err(GitError::invalid("history is off for this vault"));
     }
     let _turn = write_turn(root)?;
-    let trimmed = message.trim();
-    let text: String = if trimmed.is_empty() {
-        "Save point".to_string()
-    } else {
-        trimmed.chars().take(MAX_MESSAGE_CHARS).collect()
-    };
     let checked: Vec<String> = match paths {
         Some([]) => {
             return Err(GitError::invalid("choose at least one file to save"));
@@ -319,7 +313,7 @@ pub fn save_point(
             status: status(root)?,
         });
     }
-    let message = format!("{text}\n");
+    let message = save_message(message);
     git_ops::run(
         root,
         &["commit", "-q", "-F", "-"],
@@ -332,6 +326,217 @@ pub fn save_point(
         commit: Some(String::from_utf8_lossy(&id).trim().to_string()),
         status: status(root)?,
     })
+}
+
+fn save_message(message: &str) -> String {
+    let trimmed = message.trim();
+    if trimmed.is_empty() {
+        "Save point\n".to_string()
+    } else {
+        trimmed
+            .chars()
+            .take(MAX_MESSAGE_CHARS)
+            .chain(['\n'])
+            .collect()
+    }
+}
+
+/// Git's lock file doubles as an alternate index. Until we publish it with
+/// the usual lock-to-index rename, the original index is untouched.
+struct PartialIndex {
+    path: PathBuf,
+    staging_lock: PathBuf,
+    published: bool,
+}
+
+impl Drop for PartialIndex {
+    fn drop(&mut self) {
+        if !self.published {
+            let _ = std::fs::remove_file(&self.staging_lock);
+            let _ = std::fs::remove_file(&self.path);
+        }
+    }
+}
+
+/// Commit a prepared note snapshot while the working note stays as it is.
+pub fn save_partial(
+    root: &Path,
+    message: &str,
+    path: &str,
+    text: &str,
+    expected_head: &str,
+) -> Result<(), GitError> {
+    enabled(root)?;
+    let vault = crate::vault::Vault::open(root).map_err(|e| GitError::invalid(e.message))?;
+    let root = vault.root();
+    if std::fs::symlink_metadata(root.join(".git")).is_ok_and(|meta| meta.file_type().is_symlink())
+    {
+        return Err(GitError::invalid("the history folder is a symbolic link"));
+    }
+    let _turn = write_turn(root)?;
+    if root.join(".git/MERGE_HEAD").is_file() {
+        return Err(GitError::invalid(
+            "finish or cancel the merge before saving a block",
+        ));
+    }
+    let path = git_ops::checked_path(path)?;
+    let file = vault
+        .resolve(&path, false)
+        .map_err(|e| GitError::invalid(e.message))?;
+    if !path.to_ascii_lowercase().ends_with(".vnote")
+        || !vault
+            .dir()
+            .metadata(&file.rel)
+            .is_ok_and(|meta| meta.is_file())
+        || !vault
+            .dir()
+            .canonicalize(&file.rel)
+            .is_ok_and(|real| real == file.rel)
+    {
+        return Err(GitError::invalid(
+            "choose a regular note file inside the vault",
+        ));
+    }
+
+    let index = root.join(".git/index");
+    let lock = root.join(".git/index.lock");
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&lock)
+        .map_err(|_| GitError::busy())?;
+    let mut partial = PartialIndex {
+        path: lock,
+        staging_lock: root.join(".git/index.lock.lock"),
+        published: false,
+    };
+    if root.join(".git/MERGE_HEAD").is_file() {
+        return Err(GitError::invalid(
+            "finish or cancel the merge before saving a block",
+        ));
+    }
+    // A killed update-index can leave this secondary lock. The real lock
+    // above ensures another invocation cannot be using it.
+    if partial.staging_lock.exists() {
+        std::fs::remove_file(&partial.staging_lock)
+            .map_err(|_| GitError::io("could not clear the partial index lock"))?;
+    }
+    let original = std::fs::symlink_metadata(&index)
+        .map_err(|_| GitError::io("could not inspect the history index"))?;
+    if !original.is_file() {
+        return Err(GitError::io("the history index is not a regular file"));
+    }
+    std::fs::copy(&index, &partial.path)
+        .map_err(|_| GitError::io("could not copy the history index"))?;
+    let run = |args: &[&str], input| git_ops::run_in_index(root, &partial.path, args, input);
+    let head = run(&["rev-parse", "--verify", "HEAD"], None)?;
+    if String::from_utf8_lossy(&head).trim() != expected_head {
+        return Err(GitError::invalid(
+            "the last save point changed; review the block again",
+        ));
+    }
+    let cached = [
+        "diff",
+        "--cached",
+        "--name-only",
+        "--no-renames",
+        "-z",
+        expected_head,
+        "--",
+    ];
+    if !run(&cached, None)?.is_empty() {
+        return Err(GitError::invalid(
+            "other changes are staged in git; unstage them before saving a block",
+        ));
+    }
+    let entry = run(
+        &[
+            "--literal-pathspecs",
+            "ls-tree",
+            "-z",
+            expected_head,
+            "--",
+            &path,
+        ],
+        None,
+    )?;
+    let literal_path = format!("{path}\0");
+    if !entry.is_empty()
+        && entry.splitn(2, |byte| *byte == b'\t').nth(1) != Some(literal_path.as_bytes())
+    {
+        return Err(GitError::invalid(
+            "this note's path differs from the path in history",
+        ));
+    }
+    let mode = match entry.split(|byte| *byte == b' ').next().unwrap_or_default() {
+        b"" | b"100644" => "100644",
+        b"100755" => "100755",
+        _ => {
+            return Err(GitError::invalid(
+                "the last save point does not contain a regular note at this path",
+            ));
+        }
+    };
+    let blob = run(&["hash-object", "-w", "--stdin"], Some(text.as_bytes()))?;
+    // --index-info is the stdin form of --cacheinfo. The literal path is
+    // data, including any commas or leading dashes, never a git option.
+    let entry = format!("{mode} {}\t{path}\0", String::from_utf8_lossy(&blob).trim());
+    run(
+        &["update-index", "-z", "--index-info"],
+        Some(entry.as_bytes()),
+    )?;
+    let staged = run(&cached, None)?;
+    if staged != literal_path.as_bytes() {
+        return Err(GitError::invalid(
+            "there is no isolated block change to save",
+        ));
+    }
+    let tree = run(&["write-tree"], None)?;
+    let message = save_message(message);
+    let commit = run(
+        &[
+            "commit-tree",
+            String::from_utf8_lossy(&tree).trim(),
+            "-p",
+            expected_head,
+            "-F",
+            "-",
+        ],
+        Some(message.as_bytes()),
+    )?;
+    let commit = String::from_utf8_lossy(&commit);
+    let commit = commit.trim();
+    git_ops::run(
+        root,
+        &[
+            "update-ref",
+            "-m",
+            "save block",
+            "HEAD",
+            commit,
+            expected_head,
+        ],
+        None,
+        false,
+    )?;
+    if std::fs::rename(&partial.path, &index).is_err() {
+        git_ops::run(
+            root,
+            &[
+                "update-ref",
+                "-m",
+                "undo interrupted block save",
+                "HEAD",
+                expected_head,
+                commit,
+            ],
+            None,
+            false,
+        )?;
+        return Err(GitError::io("could not publish the updated history index"));
+    }
+    partial.published = true;
+    Ok(())
 }
 
 /// One save point in the history list.
@@ -1170,6 +1375,91 @@ mod tests {
             all.commit.unwrap(),
             git_out(root, &["rev-parse", "--short", "HEAD"])
         );
+    }
+
+    #[test]
+    fn a_partial_save_commits_prepared_text_and_leaves_every_working_file_alone() {
+        let dir = enabled_vault();
+        let root = dir.path();
+        let path = "-one, two.vnote";
+        std::fs::write(root.join(path), "both blocks edited").unwrap();
+        std::fs::write(root.join("a.vnote"), "another edit").unwrap();
+        let head = git_out(root, &["rev-parse", "HEAD"]);
+        save_partial(root, "Just one block", path, "one block edited\n", &head).unwrap();
+
+        assert_eq!(
+            git_out(root, &["log", "-1", "--format=%s"]),
+            "Just one block"
+        );
+        let new_head = git_out(root, &["rev-parse", "HEAD"]);
+        assert_eq!(show(root, &new_head, path).unwrap(), "one block edited\n");
+        assert_eq!(show(root, &new_head, "a.vnote").unwrap(), "x");
+        assert_eq!(
+            std::fs::read_to_string(root.join(path)).unwrap(),
+            "both blocks edited"
+        );
+        assert_eq!(
+            std::fs::read_to_string(root.join("a.vnote")).unwrap(),
+            "another edit"
+        );
+        assert!(git_out(root, &["diff", "--cached", "--name-only"]).is_empty());
+        assert_eq!(status(root).unwrap().changes.len(), 2);
+        assert!(!root.join(".git/index.lock").exists());
+    }
+
+    #[test]
+    fn a_partial_save_cannot_mix_with_another_save_based_on_the_same_head() {
+        let dir = enabled_vault();
+        let root = dir.path();
+        let head = git_out(root, &["rev-parse", "HEAD"]);
+        std::fs::write(root.join("a.vnote"), "two unsaved edits").unwrap();
+        let outcomes = std::thread::scope(|scope| {
+            let one = scope.spawn(|| save_partial(root, "one", "a.vnote", "first edit", &head));
+            let two = scope.spawn(|| save_partial(root, "two", "a.vnote", "second edit", &head));
+            [one.join().unwrap(), two.join().unwrap()]
+        });
+        assert_eq!(outcomes.iter().filter(|result| result.is_ok()).count(), 1);
+        assert!(git_out(root, &["diff", "--cached", "--name-only"]).is_empty());
+        assert_eq!(
+            std::fs::read_to_string(root.join("a.vnote")).unwrap(),
+            "two unsaved edits"
+        );
+        assert_eq!(git_out(root, &["rev-list", "--count", "HEAD"]), "2");
+    }
+
+    #[test]
+    fn refused_partial_saves_leave_the_original_index_and_head_intact() {
+        let dir = enabled_vault();
+        let root = dir.path();
+        let head = git_out(root, &["rev-parse", "HEAD"]);
+        let index = root.join(".git/index");
+        let original = std::fs::read(&index).unwrap();
+        assert!(save_partial(root, "No change", "a.vnote", "x", &head).is_err());
+        assert!(save_partial(root, "Stale", "a.vnote", "changed", &"0".repeat(40)).is_err());
+        assert!(save_partial(root, "Bad path", "../a.vnote", "changed", &head).is_err());
+        let outside = TempDir::new();
+        std::fs::write(outside.path().join("out.vnote"), "outside").unwrap();
+        std::os::unix::fs::symlink(outside.path(), root.join("alias")).unwrap();
+        assert!(save_partial(root, "Escape", "alias/out.vnote", "changed", &head).is_err());
+        assert_eq!(std::fs::read(&index).unwrap(), original);
+
+        git_out(root, &["config", "--local", "user.name", ""]);
+        assert!(save_partial(root, "Commit must fail", "a.vnote", "changed", &head).is_err());
+        assert_eq!(std::fs::read(&index).unwrap(), original);
+
+        std::fs::write(root.join(".git/MERGE_HEAD"), &head).unwrap();
+        let error = save_partial(root, "Merge", "a.vnote", "changed", &head).unwrap_err();
+        assert!(error.message.contains("finish or cancel the merge"));
+        std::fs::remove_file(root.join(".git/MERGE_HEAD")).unwrap();
+
+        std::fs::write(root.join("b.vnote"), "already staged").unwrap();
+        git_out(root, &["add", "--", "b.vnote"]);
+        let staged = std::fs::read(&index).unwrap();
+        let error = save_partial(root, "Other staging", "a.vnote", "changed", &head).unwrap_err();
+        assert!(error.message.contains("other changes are staged"));
+        assert_eq!(std::fs::read(&index).unwrap(), staged);
+        assert_eq!(git_out(root, &["rev-parse", "HEAD"]), head);
+        assert!(!root.join(".git/index.lock").exists());
     }
 
     #[test]

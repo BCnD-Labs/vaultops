@@ -596,6 +596,11 @@ export function NoteView({
 						images={images}
 						onInsertView={viewSource ? insertView : undefined}
 						forms={formSource}
+						history={
+							coverHost && path && opened.note && writable
+								? { host: coverHost, path, header: opened.note.header }
+								: undefined
+						}
 					/>
 				</CanvasFrameView.Provider>
 			</LiveViewSource.Provider>

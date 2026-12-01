@@ -6,7 +6,10 @@ type Detail = Record<string, string | number | boolean | null>;
 /** What to record about a call: paths and sizes, never note text. */
 function describe(name: string, args: unknown[], result: unknown): Detail {
 	const detail: Detail = {};
-	if (typeof args[0] === "string" && name !== "writeTextAtomic") {
+	if (name === "vcs.savePartial") {
+		detail.path = String(args[1]);
+		detail.chars = typeof args[2] === "string" ? args[2].length : null;
+	} else if (typeof args[0] === "string" && name !== "writeTextAtomic") {
 		detail.path = args[0];
 	}
 	if (name === "writeTextAtomic") {
@@ -114,6 +117,11 @@ export function loggingHost(host: Host, logger: Logger): Host {
 			),
 			undoSavePoint: timed("vcs.undoSavePoint", (c: string) =>
 				host.vcs.undoSavePoint(c),
+			),
+			savePartial: timed(
+				"vcs.savePartial",
+				(message: string, path: string, text: string, expectedHead: string) =>
+					host.vcs.savePartial(message, path, text, expectedHead),
 			),
 			savePoint: timed("vcs.savePoint", (message: string, paths?: string[]) =>
 				host.vcs.savePoint(message, paths),

@@ -18,7 +18,10 @@ import { ContextMenu, ContextMenuTrigger } from "@/components/ui/context-menu";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
+	DropdownMenuGroup,
 	DropdownMenuItem,
+	DropdownMenuLabel,
+	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
@@ -29,6 +32,7 @@ import {
 import { SendToBlock } from "../app/SendToDialog";
 import { useFeature } from "../app/useFeature";
 import { turnIntoFlashcard } from "../core/notes/send-to";
+import { type BlockHistorySource, useBlockHistory } from "./BlockHistory";
 import {
 	autoScrollOnDrag,
 	BLOCK_DRAG_TYPE,
@@ -105,6 +109,7 @@ export interface NoteEditorProps {
 	images?: ImageSource;
 	/** The note's properties and note creation for its form blocks. */
 	forms?: FormSource;
+	history?: BlockHistorySource;
 }
 
 /** Asked for when someone picks "Template" from the slash menu. */
@@ -161,6 +166,7 @@ export function NoteEditor({
 	featureOn,
 	images,
 	forms,
+	history,
 }: NoteEditorProps) {
 	const sendTo = useContext(SendToBlock);
 	const [blockMenu, setBlockMenu] = useState(false);
@@ -327,6 +333,14 @@ export function NoteEditor({
 				editor.state.tr.setMeta("wordCompleteEnabled", completeOn),
 			);
 	}, [editor, completeOn]);
+
+	const blockHistory = useBlockHistory(
+		editable ? history : undefined,
+		editor,
+		slot,
+	);
+	const blockId = draggedBlock.current?.attrs.id as string | undefined;
+	const hasBlockMenu = !!sendTo || blockHistory.enabled;
 
 	// The gap and line that show where a carried block would land.
 	useEffect(() => {
@@ -625,18 +639,21 @@ export function NoteEditor({
 								modal={false}
 								open={blockMenu}
 								onOpenChange={(open) => {
-									if (!sendTo && open) return;
+									if (!hasBlockMenu && open) return;
 									setBlockMenu(open);
-									if (open) editor.commands.lockDragHandle();
-									else editor.commands.unlockDragHandle();
+									editor.view.dispatch(
+										editor.state.tr.setMeta("lockDragHandle", open),
+									);
 								}}
 							>
 								<DropdownMenuTrigger
 									asChild
 									onPointerDownCapture={(event) => event.stopPropagation()}
 									onClick={() => {
-										if (sendTo && !blockMenu) {
-											editor.commands.lockDragHandle();
+										if (hasBlockMenu && !blockMenu) {
+											editor.view.dispatch(
+												editor.state.tr.setMeta("lockDragHandle", true),
+											);
 											setBlockMenu(true);
 										}
 									}}
@@ -645,7 +662,7 @@ export function NoteEditor({
 										type="button"
 										variant="ghost"
 										size="icon"
-										aria-label={sendTo ? "Block actions" : "Drag to move"}
+										aria-label={hasBlockMenu ? "Block actions" : "Drag to move"}
 									>
 										<GripVertical size={16} aria-hidden="true" />
 									</Button>
@@ -692,6 +709,33 @@ export function NoteEditor({
 									>
 										Turn into flashcard
 									</DropdownMenuItem>
+									{blockHistory.enabled && blockId && (
+										<>
+											<DropdownMenuSeparator />
+											<DropdownMenuLabel>
+												{blockHistory.labels.heading}
+											</DropdownMenuLabel>
+											<DropdownMenuGroup>
+												<DropdownMenuItem
+													onSelect={() => blockHistory.open(blockId)}
+												>
+													{blockHistory.labels.review}
+												</DropdownMenuItem>
+												<DropdownMenuItem
+													disabled={!blockHistory.canChange(blockId)}
+													onSelect={() => blockHistory.open(blockId, "save")}
+												>
+													{blockHistory.labels.saveAction}
+												</DropdownMenuItem>
+												<DropdownMenuItem
+													disabled={!blockHistory.canChange(blockId)}
+													onSelect={() => blockHistory.open(blockId, "discard")}
+												>
+													{blockHistory.labels.discard}
+												</DropdownMenuItem>
+											</DropdownMenuGroup>
+										</>
+									)}
 								</DropdownMenuContent>
 							</DropdownMenu>
 						</DragHandle>
@@ -699,6 +743,9 @@ export function NoteEditor({
 					{editor && editable && (
 						<TableEdgeBars editor={editor} section={sectionRef} />
 					)}
+					{blockHistory.peek}
+					{blockHistory.dialog}
+					{blockHistory.feedback}
 				</section>
 			</ContextMenuTrigger>
 			{editor && editable && <TableMenuContent editor={editor} />}

@@ -312,6 +312,20 @@ pub fn run_long(root: &Path, args: &[&str], stdin: Option<&[u8]>) -> Result<Vec<
     run_with(binary, root, args, stdin, false, LONG_TIMEOUT)
 }
 
+/// Read or update a caller-owned alternate index, leaving the real one alone.
+pub(crate) fn run_in_index(
+    root: &Path,
+    index: &Path,
+    args: &[&str],
+    stdin: Option<&[u8]>,
+) -> Result<Vec<u8>, GitError> {
+    let (binary, _) =
+        git().ok_or_else(|| GitError::new(GitErrorCode::Missing, "git is not installed"))?;
+    let mut command = git_command(binary, root, args);
+    command.env("GIT_INDEX_FILE", index);
+    output(command, root, stdin, DEFAULT_TIMEOUT)
+}
+
 pub fn run_with(
     binary: &Path,
     root: &Path,
@@ -320,6 +334,14 @@ pub fn run_with(
     read_only: bool,
     timeout: Duration,
 ) -> Result<Vec<u8>, GitError> {
+    let mut command = git_command(binary, root, args);
+    if read_only {
+        command.env("GIT_OPTIONAL_LOCKS", "0");
+    }
+    output(command, root, stdin, timeout)
+}
+
+fn git_command(binary: &Path, root: &Path, args: &[&str]) -> Command {
     let mut command = Command::new(binary);
     command
         .args(full_args(args))
@@ -331,9 +353,15 @@ pub fn run_with(
         .env_remove("GIT_DIR")
         .env_remove("GIT_WORK_TREE")
         .env_remove("GIT_INDEX_FILE");
-    if read_only {
-        command.env("GIT_OPTIONAL_LOCKS", "0");
-    }
+    command
+}
+
+fn output(
+    command: Command,
+    root: &Path,
+    stdin: Option<&[u8]>,
+    timeout: Duration,
+) -> Result<Vec<u8>, GitError> {
     let out = run_command(command, stdin, timeout)?;
     if out.status.success() {
         Ok(out.stdout)

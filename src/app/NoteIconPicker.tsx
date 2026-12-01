@@ -10,9 +10,11 @@ import { ICON_BY_NAME } from "./iconCatalog";
 
 export function NoteIconPicker({
 	icon,
+	label = "Note icon",
 	onChange,
 }: {
 	icon: string | undefined;
+	label?: string;
 	onChange?: (icon: string | null) => void;
 }) {
 	const [open, setOpen] = useState(false);
@@ -44,7 +46,7 @@ export function NoteIconPicker({
 			<PopoverContent
 				className="style-popover"
 				align="start"
-				aria-label="Note icon"
+				aria-label={label}
 			>
 				<IconPicker selected={icon} onPick={change} />
 				{icon !== undefined && (

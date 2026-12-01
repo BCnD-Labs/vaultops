@@ -31,6 +31,7 @@ import {
 	MessagesSquare,
 	Milestone,
 	Music,
+	PanelsTopLeft,
 	Pilcrow,
 	Quote,
 	Sigma,
@@ -39,7 +40,9 @@ import {
 	ToggleRight,
 	Workflow,
 } from "lucide-react";
+import { ICON_BY_NAME } from "../app/iconCatalog";
 import { defaultColumns } from "../core/kanban";
+import type { Note } from "../core/note-format";
 import { CALLOUT_ICONS, CALLOUT_TONES } from "./callout";
 import { insertColumns } from "./columns";
 import { insertDatabase } from "./database/commands";
@@ -50,7 +53,7 @@ import { insertMathBlock } from "./math-block";
 import { insertPlotBlock } from "./plot-block";
 import { insertTableOfContents } from "./table-of-contents";
 
-/** The groups the menu is divided into, in the order they appear. */
+/** The built-in groups, in the order they appear. Designs follow them. */
 export const SLASH_SECTIONS = [
 	"Recent",
 	"Write",
@@ -59,7 +62,7 @@ export const SLASH_SECTIONS = [
 	"Visual",
 	"Media",
 ] as const;
-export type SlashSection = (typeof SLASH_SECTIONS)[number];
+export type SlashSection = (typeof SLASH_SECTIONS)[number] | "Custom blocks";
 
 export interface SlashItem {
 	id: string;
@@ -126,6 +129,35 @@ export const FRAME_EVENT = "vaultops:frame";
 /** Asked of the note's own editor, which knows the note's folder for a new view's rule. */
 export const VIEW_EVENT = "vaultops:view";
 export const TEMPLATE_EVENT = "vaultops:template";
+export const CUSTOM_BLOCK_EVENT = "vaultops:custom-block";
+
+export interface CustomBlockChoice {
+	path: string;
+	folder: string;
+	name: string;
+	icon: string | undefined;
+	note: Note;
+}
+
+export function customBlockSlashItem(choice: CustomBlockChoice): SlashItem {
+	return {
+		id: choice.path,
+		label: choice.name,
+		keywords: choice.folder ? [choice.folder] : [],
+		section: "Custom blocks",
+		icon:
+			(choice.icon ? ICON_BY_NAME.get(choice.icon) : undefined) ??
+			PanelsTopLeft,
+		hint: choice.folder || undefined,
+		feature: "templates",
+		run: (editor, range) => {
+			start(editor, range).run();
+			editor.view.dom.dispatchEvent(
+				new CustomEvent(CUSTOM_BLOCK_EVENT, { detail: choice.note }),
+			);
+		},
+	};
+}
 
 const HEADINGS: {
 	level: 1 | 2 | 3 | 4 | 5 | 6;
@@ -605,6 +637,9 @@ function fold(text: string): string {
 	return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 }
 
+export const startsWithSlashQuery = (label: string, query: string) =>
+	fold(label).startsWith(fold(query.trimStart()));
+
 function isSubsequence(query: string, text: string): boolean {
 	let from = 0;
 	for (const letter of query) {
@@ -627,12 +662,13 @@ export function filterSlashItems(
 		enabled?: (featureId: string) => boolean;
 	} = { columns: true },
 	recent: readonly string[] = [],
+	customBlocks: readonly SlashItem[] = [],
 ): SlashItem[] {
 	const q = fold(query.trim());
 	const featureOn = (item: SlashItem) =>
 		item.feature === undefined || where.enabled?.(item.feature) !== false;
 	// Recent rows are taken from this list too, so a switched-off item is gone from both.
-	const all = SLASH_ITEMS.filter(
+	const all = [...SLASH_ITEMS, ...customBlocks].filter(
 		(item) =>
 			(where.columns || !isColumns(item)) &&
 			(where.templates !== false || !isTemplate(item)) &&

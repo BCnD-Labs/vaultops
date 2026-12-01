@@ -31,6 +31,7 @@ import {
 } from "@/components/ui/tooltip";
 import { SendToBlock } from "../app/SendToDialog";
 import { useFeature } from "../app/useFeature";
+import type { Note } from "../core/note-format";
 import { turnIntoFlashcard } from "../core/notes/send-to";
 import {
 	type BlockHistorySource,
@@ -67,8 +68,14 @@ import { abandonLift, liftBlock } from "./lift";
 import type { Anchor } from "./menu-placement";
 import { findMovable, type Movable, moveOut, nestLabel } from "./move-out";
 import { type LinkSource, setLinkSource } from "./note-link";
-import { FRAME_EVENT, TEMPLATE_EVENT, VIEW_EVENT } from "./slash-items";
-import { setSlashFeatureCheck } from "./slash-menu";
+import {
+	CUSTOM_BLOCK_EVENT,
+	type CustomBlockChoice,
+	FRAME_EVENT,
+	TEMPLATE_EVENT,
+	VIEW_EVENT,
+} from "./slash-items";
+import { setSlashCustomBlocks, setSlashFeatureCheck } from "./slash-menu";
 import { TableEdgeBars, TableMenuContent } from "./TableControls";
 import { WordComplete } from "./word-complete";
 import "./editor.css";
@@ -107,6 +114,8 @@ export interface NoteEditorProps {
 	/** Offers "Live view" in the slash menu; called with where to put it. */
 	onInsertView?: (request: TemplateRequest) => void;
 	onChooseTemplate?: (request: TemplateRequest) => void;
+	customBlocks?: () => Promise<CustomBlockChoice[]>;
+	onInsertCustomBlock?: (note: Note, request: TemplateRequest) => void;
 	/** Turns on `[[` and `@` links; says what can be linked and how to open it. */
 	links?: LinkSource;
 	/** Whether a feature is on; the slash menu hides the items of a feature that is off. */
@@ -166,6 +175,8 @@ export function NoteEditor({
 	onRunButton,
 	buttonOptions,
 	onChooseTemplate,
+	customBlocks,
+	onInsertCustomBlock,
 	onChooseFrame,
 	onInsertView,
 	links,
@@ -362,12 +373,18 @@ export function NoteEditor({
 		dom.dataset.frames = onChooseFrame ? "on" : "off";
 		dom.dataset.views = onInsertView ? "on" : "off";
 		const ask = (event: Event) => {
-			const handler =
+			const handler: ((request: TemplateRequest) => void) | undefined =
 				event.type === FRAME_EVENT
 					? onChooseFrame
 					: event.type === VIEW_EVENT
 						? onInsertView
-						: chooseTemplate.current;
+						: event.type === CUSTOM_BLOCK_EVENT
+							? (request) =>
+									onInsertCustomBlock?.(
+										(event as CustomEvent<Note>).detail,
+										request,
+									)
+							: chooseTemplate.current;
 			if (!handler) return;
 			const { doc, selection } = editor.state;
 			const { from, to } = selection;
@@ -393,17 +410,27 @@ export function NoteEditor({
 		dom.addEventListener(TEMPLATE_EVENT, ask);
 		dom.addEventListener(FRAME_EVENT, ask);
 		dom.addEventListener(VIEW_EVENT, ask);
+		dom.addEventListener(CUSTOM_BLOCK_EVENT, ask);
 		return () => {
 			dom.removeEventListener(TEMPLATE_EVENT, ask);
 			dom.removeEventListener(FRAME_EVENT, ask);
 			dom.removeEventListener(VIEW_EVENT, ask);
+			dom.removeEventListener(CUSTOM_BLOCK_EVENT, ask);
 		};
-	}, [editor, onChooseTemplate, onChooseFrame, onInsertView]);
+	}, [
+		editor,
+		onChooseTemplate,
+		onChooseFrame,
+		onInsertView,
+		onInsertCustomBlock,
+	]);
 
 	useEffect(() => {
-		if (editor && !editor.isDestroyed)
+		if (editor && !editor.isDestroyed) {
 			setSlashFeatureCheck(editor, featureOn ?? (() => true));
-	}, [editor, featureOn]);
+			setSlashCustomBlocks(editor, customBlocks);
+		}
+	}, [editor, featureOn, customBlocks]);
 
 	// Links read what the app knows through the editor's storage, so the
 	// picker and the chips always see the latest list without a new editor.

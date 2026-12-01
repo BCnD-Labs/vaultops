@@ -1,0 +1,312 @@
+{
+	"version": 1,
+	"title": "VaultOps Help",
+	"home": "README.md",
+	"sections": [
+		{
+			"id": "getting-started",
+			"title": "Getting started",
+			"overview": "getting-started/README.md",
+			"pages": [
+				{
+					"path": "getting-started/quick-start.md",
+					"title": "Quick start"
+				},
+				{
+					"path": "getting-started/install-and-update.md",
+					"title": "Install and update VaultOps"
+				},
+				{
+					"path": "getting-started/open-a-vault.md",
+					"title": "Create or open a vault"
+				},
+				{
+					"path": "getting-started/the-window.md",
+					"title": "A tour of the window"
+				},
+				{
+					"path": "getting-started/command-bar.md",
+					"title": "Command bar"
+				}
+			]
+		},
+		{
+			"id": "editor",
+			"title": "Writing and blocks",
+			"overview": "editor/README.md",
+			"pages": [
+				{
+					"path": "editor/writing-and-saving.md",
+					"title": "Writing and saving"
+				},
+				{
+					"path": "editor/slash-menu.md",
+					"title": "Slash menu"
+				},
+				{
+					"path": "editor/formatting.md",
+					"title": "Formatting text"
+				},
+				{
+					"path": "editor/working-with-blocks.md",
+					"title": "Working with blocks"
+				},
+				{
+					"path": "editor/text-blocks.md",
+					"title": "Headings, lists, callouts and other text blocks"
+				},
+				{
+					"path": "editor/tables-and-databases.md",
+					"title": "Tables, databases and charts"
+				},
+				{
+					"path": "editor/code-math-and-plots.md",
+					"title": "Code, math and function plots"
+				},
+				{
+					"path": "editor/diagrams-and-music.md",
+					"title": "Diagrams and music"
+				},
+				{
+					"path": "editor/images-covers-and-icons.md",
+					"title": "Images, covers and icons"
+				},
+				{
+					"path": "editor/links-and-connections.md",
+					"title": "Links, mentions and connections"
+				},
+				{
+					"path": "editor/buttons-forms-and-kanban.md",
+					"title": "Buttons, forms and quick kanban"
+				},
+				{
+					"path": "editor/send-to.md",
+					"title": "Send to"
+				}
+			]
+		},
+		{
+			"id": "organising",
+			"title": "Organising",
+			"overview": "organising/README.md",
+			"pages": [
+				{
+					"path": "organising/notes-and-folders.md",
+					"title": "Notes and folders"
+				},
+				{
+					"path": "organising/tabs-and-workspaces.md",
+					"title": "Tabs, split view and workspaces"
+				},
+				{
+					"path": "organising/pinned-notes.md",
+					"title": "Pinned notes"
+				},
+				{
+					"path": "organising/tags.md",
+					"title": "Tags"
+				},
+				{
+					"path": "organising/properties.md",
+					"title": "Properties"
+				},
+				{
+					"path": "organising/note-types.md",
+					"title": "Note types"
+				},
+				{
+					"path": "organising/templates.md",
+					"title": "Templates"
+				},
+				{
+					"path": "organising/template-placeholders.md",
+					"title": "Template placeholders"
+				},
+				{
+					"path": "organising/resources.md",
+					"title": "Resource manager"
+				},
+				{
+					"path": "organising/live-views.md",
+					"title": "Live views"
+				},
+				{
+					"path": "organising/search.md",
+					"title": "Search"
+				}
+			]
+		},
+		{
+			"id": "canvas",
+			"title": "Canvas",
+			"overview": "canvas/README.md",
+			"pages": [
+				{
+					"path": "canvas/canvases.md",
+					"title": "Canvases"
+				},
+				{
+					"path": "canvas/frames-and-presenting.md",
+					"title": "Frames and presenting"
+				}
+			]
+		},
+		{
+			"id": "planner-and-journal",
+			"title": "Planner and journal",
+			"overview": "planner-and-journal/README.md",
+			"pages": [
+				{
+					"path": "planner-and-journal/planner.md",
+					"title": "Planner: tasks and events"
+				},
+				{
+					"path": "planner-and-journal/journal.md",
+					"title": "Journal"
+				},
+				{
+					"path": "planner-and-journal/check-ins.md",
+					"title": "Daily check-ins"
+				},
+				{
+					"path": "planner-and-journal/review-and-flashcards.md",
+					"title": "Review and flashcards"
+				}
+			]
+		},
+		{
+			"id": "version-control",
+			"title": "Version control",
+			"overview": "version-control/README.md",
+			"pages": [
+				{
+					"path": "version-control/how-history-works.md",
+					"title": "How history works"
+				},
+				{
+					"path": "version-control/turn-on-history.md",
+					"title": "Turn on history"
+				},
+				{
+					"path": "version-control/save-points.md",
+					"title": "Save points"
+				},
+				{
+					"path": "version-control/changes-panel.md",
+					"title": "Changes panel and change dots"
+				},
+				{
+					"path": "version-control/block-changes.md",
+					"title": "Save or discard one block"
+				},
+				{
+					"path": "version-control/change-bars.md",
+					"title": "Change bars and block history"
+				},
+				{
+					"path": "version-control/note-history.md",
+					"title": "A note's history"
+				},
+				{
+					"path": "version-control/history-screen.md",
+					"title": "History screen"
+				},
+				{
+					"path": "version-control/branches.md",
+					"title": "Branches"
+				},
+				{
+					"path": "version-control/merging.md",
+					"title": "Merging branches"
+				},
+				{
+					"path": "version-control/plain-and-git-words.md",
+					"title": "Plain and Git words"
+				}
+			]
+		},
+		{
+			"id": "settings-and-appearance",
+			"title": "Settings and appearance",
+			"overview": "settings-and-appearance/README.md",
+			"pages": [
+				{
+					"path": "settings-and-appearance/settings-window.md",
+					"title": "The Settings window"
+				},
+				{
+					"path": "settings-and-appearance/settings-reference.md",
+					"title": "Settings reference"
+				},
+				{
+					"path": "settings-and-appearance/features.md",
+					"title": "Turn features on and off"
+				},
+				{
+					"path": "settings-and-appearance/themes-and-appearance.md",
+					"title": "Themes and appearance"
+				},
+				{
+					"path": "settings-and-appearance/keyboard-shortcuts.md",
+					"title": "Keyboard shortcuts"
+				}
+			]
+		},
+		{
+			"id": "your-data",
+			"title": "Your data",
+			"overview": "your-data/README.md",
+			"pages": [
+				{
+					"path": "your-data/where-your-notes-live.md",
+					"title": "Where your notes live"
+				},
+				{
+					"path": "your-data/note-format.md",
+					"title": "The note file format"
+				},
+				{
+					"path": "your-data/how-your-work-is-kept-safe.md",
+					"title": "How your work is kept safe"
+				},
+				{
+					"path": "your-data/trash-and-recovery.md",
+					"title": "Trash and recovery"
+				},
+				{
+					"path": "your-data/vault-health.md",
+					"title": "Vault health"
+				},
+				{
+					"path": "your-data/local-ai.md",
+					"title": "Use your notes with a local AI"
+				}
+			]
+		},
+		{
+			"id": "troubleshooting",
+			"title": "Troubleshooting",
+			"overview": "troubleshooting/README.md",
+			"pages": [
+				{
+					"path": "troubleshooting/common-problems.md",
+					"title": "Common problems"
+				}
+			]
+		},
+		{
+			"id": "reference",
+			"title": "Reference",
+			"pages": [
+				{
+					"path": "glossary.md",
+					"title": "Glossary"
+				},
+				{
+					"path": "roadmap.md",
+					"title": "Roadmap"
+				}
+			]
+		}
+	]
+}

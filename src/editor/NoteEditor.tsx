@@ -42,6 +42,7 @@ import {
 	BLOCK_DRAG_TYPE,
 	blockDragData,
 	blockDragNote,
+	customBlockDropPoint,
 	findBlockDropTarget,
 	setBlockDragData,
 	setDragEffect,
@@ -507,8 +508,21 @@ export function NoteEditor({
 				setDropIndicator(null);
 				return;
 			}
+			const customTarget = customBlockDropPoint(
+				view.state.doc,
+				hit,
+				view.dragging.slice,
+				draggedPos.current ?? undefined,
+			);
+			if (customTarget === null) {
+				setDragEffect(event.dataTransfer, "dropEffect", "none");
+				setDropIndicator(null);
+				return;
+			}
 			const target =
-				dropPoint(view.state.doc, hit.pos, view.dragging.slice) ?? hit.pos;
+				customTarget ??
+				dropPoint(view.state.doc, hit.pos, view.dragging.slice) ??
+				hit.pos;
 			const $target = view.state.doc.resolve(target);
 			const label =
 				$target.depth > 0 ? nestLabel($target.parent.type.name) : null;

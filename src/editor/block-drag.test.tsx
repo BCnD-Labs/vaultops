@@ -77,6 +77,11 @@ const database: JSONContent = {
 	content: [databaseRow],
 };
 const blocks: Record<(typeof BLOCK_TYPES)[number], JSONContent> = {
+	customBlock: {
+		type: "customBlock",
+		attrs: { id: "custom", name: "Outline" },
+		content: [paragraph("custom-body", "Body")],
+	},
 	table,
 	tableRow: bodyRow,
 	tableHeader: cellHeader,

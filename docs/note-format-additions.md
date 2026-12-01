@@ -112,6 +112,31 @@ Fixture: `test-fixtures/callout-styles.vnote` (round-trips byte for byte in
 Fixtures: `test-fixtures/toggle.vnote` and `test-fixtures/toggle-heading.vnote`
 (both round-trip byte for byte in `src/editor/doc-blocks.test.ts`).
 
+## `customBlock` (block type) and section hints
+
+- A custom block is a container at the note's top level or inside a `column`.
+  It holds either sections or an ordinary body. Children point to their
+  immediate parent's ID. A direct `toggle` with a heading as its first child
+  is a section. A direct toggle with a paragraph summary is an ordinary
+  body block.
+- Optional attributes are `name` (title text), `icon` (Lucide kebab-case
+  name), `style` and `css`. Omit each attribute to use the built-in default.
+  `style` accepts `border`, `background` and `titleColor` as theme palette
+  names or `#rrggbb` colors, `borderStyle` as a CSS border style, and
+  `borderWidth`, `radius`, `padding` and `fontSize` as nonnegative numbers
+  in pixels. `css` holds declaration strings for `block`, `title`,
+  `heading` and `body`. An optional `dark` object accepts the same parts.
+- A section stores its collapse state using the existing `toggle.open`
+  attribute and can also store a string `hint`. Omit `hint` when the section
+  has no hint. The hint shows while the body is empty. Section titles stay
+  out of the note's outline and table of contents.
+- An older build opens a note containing a custom block read-only.
+  `checkBlocks` also reports unsupported placement and malformed attributes
+  in the current build so the original file stays intact.
+
+`test-fixtures/custom-block.vnote` shows both container layouts and round-trips
+byte for byte in `src/editor/custom-block.test.tsx`.
+
 ## `switch` (block type)
 
 - **Where it lives:** a container block, top level or inside another container.

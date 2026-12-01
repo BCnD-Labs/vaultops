@@ -12,13 +12,14 @@ import { UniqueID } from "@tiptap/extension-unique-id";
 import StarterKit from "@tiptap/starter-kit";
 import { BlockRole } from "./block-role";
 import { QuoteColor } from "./blockquote";
-import { BLOCK_TYPES } from "./blocks";
+import { EDITOR_BLOCK_TYPES } from "./blocks";
 import { ButtonBlock } from "./button-block";
 import { Callout } from "./callout";
 import { CanvasFrame } from "./canvas-frame";
 import { ChartBlock } from "./chart-block";
 import { CodeBlock, CodeLanguage } from "./code-language";
 import { Column, Columns, Document, PageDocument } from "./columns";
+import { CustomBlock } from "./custom-block";
 import { Database, DatabaseRow } from "./database/database";
 import { DateChip } from "./date-chip";
 import { Divider } from "./divider";
@@ -37,7 +38,7 @@ import { PlotBlock } from "./plot-block";
 import { SlashMenu } from "./slash-menu";
 import { SwitchBlock } from "./switch";
 import { TaskBlock } from "./task-block";
-import { Toggle } from "./toggle";
+import { CustomSection, Toggle } from "./toggle";
 
 /** Editor-only storage for note attrs from a newer build; never written to v1 files. */
 export const INLINE_EXTRA_ATTR = "__vaultopsInlineExtra";
@@ -120,6 +121,8 @@ export function createExtensions(): Extensions {
 		ImageBlock,
 		CanvasFrame,
 		Callout,
+		CustomBlock,
+		CustomSection,
 		Toggle,
 		Document,
 		Columns,
@@ -145,7 +148,7 @@ export function createExtensions(): Extensions {
 		ListTabGuard,
 		UniqueID.configure({
 			attributeName: "id",
-			types: [...BLOCK_TYPES],
+			types: [...EDITOR_BLOCK_TYPES],
 			generateID: () => crypto.randomUUID(),
 		}),
 	];

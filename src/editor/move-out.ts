@@ -9,6 +9,8 @@ const CONTAINERS: Record<string, string> = {
 	callout: "callout",
 	toggle: "toggle",
 	column: "column",
+	customBlock: "custom block",
+	customSection: "section",
 };
 
 /** Blocks a dragged block can end up inside, for the "Nest in …" label. */
@@ -47,14 +49,18 @@ export function findMovable(doc: ProseMirrorNode, pos: number): Movable | null {
 		const node = $pos.node(depth);
 		const index = $pos.index(depth - 1);
 		const leads =
-			parent.type.name === "listItem" || parent.type.name === "toggle";
+			parent.type.name === "listItem" ||
+			parent.type.name === "toggle" ||
+			parent.type.name === "customSection";
 		if (leads && index === 0) continue;
+		if (node.type.name === "customSection") continue;
 		if (
 			parent.type.name === "listItem" &&
 			(node.type.name === "bulletList" || node.type.name === "orderedList")
 		)
 			continue;
-		if (!leads && parent.childCount < 2) continue;
+		if (!leads && parent.type.name !== "customBlock" && parent.childCount < 2)
+			continue;
 		return { pos: $pos.before(depth), node, from };
 	}
 	return null;

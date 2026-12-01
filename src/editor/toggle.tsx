@@ -1,12 +1,22 @@
 import { mergeAttributes, Node } from "@tiptap/core";
+import { Fragment } from "@tiptap/pm/model";
 import { Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
+import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import {
 	NodeViewContent,
 	type NodeViewProps,
 	NodeViewWrapper,
 	ReactNodeViewRenderer,
 } from "@tiptap/react";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Ellipsis } from "lucide-react";
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { knownRole } from "./block-role";
 
 /** What the summary line is: "paragraph", or "h1" / "h2" for a toggle heading. */
@@ -17,11 +27,86 @@ function summaryKind(node: NodeViewProps["node"]): string {
 		: "paragraph";
 }
 
-function ToggleView({ node, editor, updateAttributes }: NodeViewProps) {
+function SectionActions({ editor, getPos }: NodeViewProps) {
+	const [open, setOpen] = useState(false);
+	const pos = getPos();
+	if (pos === undefined) return null;
+	const at = editor.state.doc.resolve(pos);
+	const index = at.index();
+
+	const change = (direction: -1 | 0 | 1) => {
+		const pos = getPos();
+		if (pos === undefined || !editor.isEditable) return;
+		const { state, view } = editor;
+		const at = state.doc.resolve(pos);
+		const section = at.nodeAfter;
+		if (section?.type.name !== "customSection") return;
+		const end = pos + section.nodeSize;
+		const tr = state.tr;
+		const sibling = direction === -1 ? at.nodeBefore : state.doc.nodeAt(end);
+		if (direction === 0) {
+			tr.delete(pos, end);
+		} else if (sibling?.type === section.type) {
+			const before = direction === -1;
+			tr.replaceWith(
+				before ? pos - sibling.nodeSize : pos,
+				before ? end : end + sibling.nodeSize,
+				Fragment.fromArray(before ? [section, sibling] : [sibling, section]),
+			);
+		} else return;
+		view.dispatch(tr.scrollIntoView());
+		view.focus();
+	};
+
+	return (
+		<div className="custom-section-actions" contentEditable={false}>
+			<DropdownMenu modal={false} open={open} onOpenChange={setOpen}>
+				<DropdownMenuTrigger asChild>
+					<Button
+						type="button"
+						variant="ghost"
+						size="icon-sm"
+						aria-label="Section actions"
+					>
+						<Ellipsis aria-hidden="true" />
+					</Button>
+				</DropdownMenuTrigger>
+				<DropdownMenuContent
+					align="end"
+					onCloseAutoFocus={(event) => event.preventDefault()}
+				>
+					<DropdownMenuItem disabled={index === 0} onSelect={() => change(-1)}>
+						Move section up
+					</DropdownMenuItem>
+					<DropdownMenuItem
+						disabled={index === at.parent.childCount - 1}
+						onSelect={() => change(1)}
+					>
+						Move section down
+					</DropdownMenuItem>
+					<DropdownMenuItem variant="destructive" onSelect={() => change(0)}>
+						Delete section and contents
+					</DropdownMenuItem>
+				</DropdownMenuContent>
+			</DropdownMenu>
+		</div>
+	);
+}
+
+function ToggleView(props: NodeViewProps) {
+	const { node, editor, updateAttributes } = props;
 	const open = node.attrs.open === true;
+	const section = node.type.name === "customSection";
+	let emptyBody = true;
+	if (section && node.attrs.hint) {
+		node.forEach((child, _offset, index) => {
+			if (index > 0 && (child.type.name !== "paragraph" || child.content.size))
+				emptyBody = false;
+		});
+	}
 	return (
 		<NodeViewWrapper
-			className="toggle"
+			className={section ? "toggle custom-section" : "toggle"}
 			data-open={open}
 			data-summary={summaryKind(node)}
 			data-role={knownRole(node.attrs.role)}
@@ -38,7 +123,15 @@ function ToggleView({ node, editor, updateAttributes }: NodeViewProps) {
 			>
 				<ChevronRight aria-hidden="true" />
 			</button>
-			<NodeViewContent className="toggle-content" />
+			<div className="toggle-content">
+				<NodeViewContent className="toggle-blocks" />
+				{section && emptyBody && node.attrs.hint && (
+					<div className="custom-section-hint cb-body" contentEditable={false}>
+						{node.attrs.hint}
+					</div>
+				)}
+			</div>
+			{section && editor.isEditable && <SectionActions {...props} />}
 		</NodeViewWrapper>
 	);
 }
@@ -165,6 +258,59 @@ export const Toggle = Node.create({
 						}
 					}
 					return null;
+				},
+			}),
+		];
+	},
+});
+
+/** Sections share toggle behavior. A separate schema type keeps the heading
+ * in place and sections inside their block. On disk they are still toggles. */
+export const CustomSection = Toggle.extend({
+	name: "customSection",
+	group: "",
+	content: "heading block*",
+	isolating: true,
+
+	addAttributes() {
+		return {
+			...this.parent?.(),
+			hint: {
+				default: null,
+				parseHTML: (element) => element.getAttribute("data-hint"),
+				renderHTML: ({ hint }) => (hint ? { "data-hint": hint } : {}),
+			},
+		};
+	},
+
+	parseHTML() {
+		return [{ tag: 'div[data-type="customSection"]' }];
+	},
+
+	renderHTML({ HTMLAttributes }) {
+		return ["div", { ...HTMLAttributes, "data-type": "customSection" }, 0];
+	},
+
+	addProseMirrorPlugins() {
+		return [
+			...(this.parent?.() ?? []),
+			new Plugin({
+				props: {
+					decorations({ doc }) {
+						const parts: Decoration[] = [];
+						doc.descendants((node, pos) => {
+							if (node.type.name !== "customSection") return;
+							node.forEach((child, offset, index) => {
+								const from = pos + 1 + offset;
+								parts.push(
+									Decoration.node(from, from + child.nodeSize, {
+										class: index === 0 ? "cb-heading" : "cb-body",
+									}),
+								);
+							});
+						});
+						return DecorationSet.create(doc, parts);
+					},
 				},
 			}),
 		];

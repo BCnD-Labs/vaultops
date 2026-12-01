@@ -3,16 +3,13 @@ import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { TextSelection } from "@tiptap/pm/state";
 
 /**
- * The note's top node. It is the stock document plus `columns` and
- * `database`, which are allowed only here: not inside a column, a toggle, a
- * callout, a list, a quote, a table cell or a database row's page. That keeps
- * them from nesting by construction, and a hand-edited file that tries it
- * fails `checkBlocks` and opens read-only.
+ * The note's top node. Columns and databases live here. Custom blocks can
+ * also live in a column. The schema and `checkBlocks` enforce those placements.
  */
 export const Document = Node.create({
 	name: "doc",
 	topNode: true,
-	content: "(block|columns|database)+",
+	content: "(block|columns|database|customBlock)+",
 });
 
 /**
@@ -88,7 +85,7 @@ export const Columns = Node.create({
 /** One column of a `columns` block: any blocks, at least one. */
 export const Column = Node.create({
 	name: "column",
-	content: "block+",
+	content: "(block|customBlock)+",
 	// Backspace and Delete never join text across the edge of a column.
 	isolating: true,
 	defining: true,
@@ -180,7 +177,7 @@ export function hasColumns(doc: ProseMirrorNode): boolean {
 
 /**
  * Drag handle rules for every note. The handle sits on the blocks of the note,
- * on the blocks directly in a column, and on each list item at any depth (so a
+ * on blocks directly in a column, custom block, or open section body, and on each list item at any depth (so a
  * bullet can be dragged out of its parent item into the numbered list), but
  * never on a layout or a column itself, so those cannot be dragged. Returns the
  * amount taken off a node's score; 1000 rules it out.
@@ -191,14 +188,19 @@ export const COLUMN_DRAG_RULES = [
 		evaluate: ({
 			node,
 			parent,
+			index = 0,
 		}: {
 			node: ProseMirrorNode;
 			parent: ProseMirrorNode | null;
+			index?: number;
 		}): number => {
 			const name = node.type.name;
 			if (name === "columns" || name === "column") return 1000;
 			if (name === "listItem") return 0;
 			const holder = parent?.type.name;
+			if (holder === "customSection")
+				return index > 0 && parent?.attrs.open === true ? 0 : 1000;
+			if (holder === "customBlock") return 0;
 			return holder === "doc" || holder === "column" ? 0 : 1000;
 		},
 	},

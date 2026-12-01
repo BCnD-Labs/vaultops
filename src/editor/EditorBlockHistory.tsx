@@ -19,10 +19,11 @@ import { useVcsWords } from "../app/useVcsWords";
 import { deletedGaps } from "../core/history/blame";
 import { diffBlocks } from "../core/history/diff";
 import { relativeTime } from "../core/relative-time";
+import type { BlockHistorySource } from "./BlockHistory";
 import { BlockHistoryCard } from "./BlockHistoryCard";
 import { docToBlocks } from "./doc-blocks";
 import { blockPositions, restoreHistoryBlock } from "./restore-history-block";
-import { type BlockHistorySource, useBlockHistory } from "./useBlockHistory";
+import { useBlockBlame } from "./useBlockBlame";
 
 const blameWidget = new PluginKey<boolean>("blockHistory");
 const historyControls = ".block-history-trigger, .block-history-card";
@@ -212,7 +213,7 @@ function BlockHistoryOverlay({
 	editable,
 	emptyNote,
 	onReviewChange,
-}: NonNullable<ReturnType<typeof useBlockHistory>> & {
+}: NonNullable<ReturnType<typeof useBlockBlame>> & {
 	editor: Editor;
 	source: BlockHistorySource;
 	editable: boolean;
@@ -256,16 +257,16 @@ function BlockHistoryOverlay({
 	}, [doc, emptyNote, head]);
 	const positions = useMarkerPositions(editor, gutter, changes.markers);
 	const saved = focused ? blame.get(focused) : undefined;
-	const label =
-		focused && changes.changed.has(focused)
-			? words.blockUnsaved
-			: saved
-				? `${saved.entry.author}, ${relativeTime(saved.entry.date, Date.now())} · ${saved.entry.subject}`
-				: state === "older"
-					? words.blockHistory.older
-					: state === "loading"
-						? words.blockHistory.loading
-						: words.blockHistory.unavailable;
+	const focusedChanged = focused !== null && changes.changed.has(focused);
+	const label = focusedChanged
+		? words.blockUnsaved
+		: saved
+			? `${saved.entry.author}, ${relativeTime(saved.entry.date, Date.now())} · ${saved.entry.subject}`
+			: state === "older"
+				? words.blockHistory.older
+				: state === "loading"
+					? words.blockHistory.loading
+					: words.blockHistory.unavailable;
 	const restore = editable
 		? (version: NonNullable<typeof head>, id: string) => {
 				const restored = restoreHistoryBlock(editor, version, id);
@@ -284,12 +285,8 @@ function BlockHistoryOverlay({
 						kind={kind}
 						label={
 							kind === "removed"
-								? ids.length === 1
-									? "Block deleted here"
-									: `${ids.length} blocks deleted here`
-								: kind === "added"
-									? "New block"
-									: "Edited block"
+								? words.blockHistory.deletedHere(ids.length)
+								: words.blockHistory[kind]
 						}
 						style={{ left, top, height }}
 						blame={blame}
@@ -312,6 +309,7 @@ function BlockHistoryOverlay({
 						head={head}
 						onShowHistory={source.onShowHistory}
 						onRestore={restore}
+						onReviewChange={focusedChanged ? onReviewChange : undefined}
 						words={words}
 					/>,
 					element,
@@ -327,6 +325,6 @@ export function EditorBlockHistory(props: {
 	emptyNote?: Node;
 	onReviewChange?: (blockId: string) => void;
 }) {
-	const history = useBlockHistory(props.source);
+	const history = useBlockBlame(props.source);
 	return history && <BlockHistoryOverlay {...props} {...history} />;
 }

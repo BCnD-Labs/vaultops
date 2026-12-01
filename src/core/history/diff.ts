@@ -151,9 +151,8 @@ function diffProps(
 
 /** A block without where it sits, to tell an edit from a move. */
 function contentKey(block: Block): string {
-	const { id: _id, parent: _parent, type: _type, ...rest } = block;
 	// Editor JSON and saved notes can order nested fields differently.
-	return serializeBlock({ type: "", parent: null, ...rest });
+	return serializeBlock({ ...block, id: undefined, parent: null, type: "" });
 }
 
 /** The ids in the longest run that keeps its order in both lists. */
@@ -191,6 +190,18 @@ function inOrder(a: string[], b: string[]): Set<string> {
 /** Above this many shared blocks, order changes aren't worked out (moves aren't flagged). */
 const MAX_ORDERED = 2000;
 
+/** Order is compared within each parent, so moving a container doesn't move its children. */
+function siblingOrder(blocks: Block[], other: Map<string, Block>) {
+	const groups = new Map<string | null, string[]>();
+	for (const { id, parent } of blocks) {
+		if (!id || other.get(id)?.parent !== parent) continue;
+		const group = groups.get(parent);
+		if (group) group.push(id);
+		else groups.set(parent, [id]);
+	}
+	return groups;
+}
+
 export function diffBlocks(before: Block[], after: Block[]): BlockChange[] {
 	const old = new Map(
 		before.filter((b) => b.id).map((b) => [b.id as string, b]),
@@ -198,14 +209,17 @@ export function diffBlocks(before: Block[], after: Block[]): BlockChange[] {
 	const now = new Map(
 		after.filter((b) => b.id).map((b) => [b.id as string, b]),
 	);
-	const shared = (list: Block[], other: Map<string, Block>) =>
-		list.flatMap((b) => (b.id && other.has(b.id) ? [b.id] : []));
-	const a = shared(before, now);
-	const b = shared(after, old);
-	const ordered =
-		a.length <= MAX_ORDERED && a.some((id, i) => id !== b[i])
-			? inOrder(a, b)
-			: new Set(a);
+	const oldOrder = siblingOrder(before, now);
+	const newOrder = siblingOrder(after, old);
+	const ordered = new Set<string>();
+	for (const [parent, siblings] of oldOrder) {
+		const next = newOrder.get(parent) ?? [];
+		const kept =
+			siblings.length <= MAX_ORDERED && siblings.some((id, i) => id !== next[i])
+				? inOrder(siblings, next)
+				: siblings;
+		for (const id of kept) ordered.add(id);
+	}
 	const out: BlockChange[] = [];
 	for (const block of after) {
 		if (!block.id) continue;

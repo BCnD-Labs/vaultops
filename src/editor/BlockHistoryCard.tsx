@@ -68,6 +68,14 @@ export function BlockHistoryCard({
 		)
 			timer.current = setTimeout(() => changeOpen(enter), enter ? 220 : 180);
 	};
+	const pinCard = () => {
+		changeOpen(true);
+		setPinned(true);
+	};
+	const review = () => {
+		changeOpen(false);
+		onReviewChange?.(id);
+	};
 	useEffect(() => {
 		if (open && pinned)
 			content.current?.querySelector<HTMLElement>("button, select")?.focus();
@@ -83,20 +91,22 @@ export function BlockHistoryCard({
 					data-kind={kind}
 					style={style}
 					aria-label={label}
+					aria-keyshortcuts={kind && onReviewChange ? "ArrowDown" : undefined}
+					onKeyDown={(event) => {
+						if (kind && onReviewChange && event.key === "ArrowDown") {
+							event.preventDefault();
+							pinCard();
+						}
+					}}
 					onPointerEnter={(event) => {
 						if (event.pointerType !== "touch") hover(true);
 					}}
 					onPointerLeave={() => hover(false)}
 					onClick={(event) => {
 						event.preventDefault();
-						if (onReviewChange && ids.length === 1) {
-							changeOpen(false);
-							onReviewChange(id);
-						} else if (open && pinned) changeOpen(false);
-						else {
-							changeOpen(true);
-							setPinned(true);
-						}
+						if (kind && onReviewChange) review();
+						else if (open && pinned) changeOpen(false);
+						else pinCard();
 					}}
 				>
 					{kind ? null : label}
@@ -122,7 +132,7 @@ export function BlockHistoryCard({
 			>
 				{ids.length > 1 && (
 					<label className="block-history-deletions">
-						Deleted block
+						{words.blockHistory.deletedBlock}
 						<select
 							value={id}
 							onChange={(event) => {
@@ -136,7 +146,7 @@ export function BlockHistoryCard({
 								return (
 									<option key={id} value={id}>
 										{(block && blockText(block).slice(0, 60)) ||
-											`Block ${index + 1}`}
+											words.blockHistory.unnamedBlock(index)}
 									</option>
 								);
 							})}
@@ -168,7 +178,12 @@ export function BlockHistoryCard({
 								: label}
 					</p>
 				)}
-				<div className="block-history-actions">
+				<div className="block-history-card-actions">
+					{onReviewChange && (
+						<Button size="sm" variant="ghost" onClick={review}>
+							{words.block.review}
+						</Button>
+					)}
 					{saved && onShowHistory && (
 						<Button
 							size="sm"
@@ -188,7 +203,7 @@ export function BlockHistoryCard({
 							aria-expanded={compare}
 							onClick={() => setCompare(!compare)}
 						>
-							Compare with previous
+							{words.blockHistory.comparePrevious}
 						</Button>
 					)}
 					{canRestore && head && (
@@ -197,13 +212,10 @@ export function BlockHistoryCard({
 							variant="ghost"
 							onClick={() => {
 								if (onRestore(head, id)) changeOpen(false);
-								else
-									setNotice(
-										"This block could not be restored in its current layout.",
-									);
+								else setNotice(words.blockHistory.restoreFailed);
 							}}
 						>
-							Restore this block
+							{words.blockHistory.restore}
 						</Button>
 					)}
 					{saved && (
@@ -213,13 +225,13 @@ export function BlockHistoryCard({
 							onClick={async () => {
 								try {
 									await navigator.clipboard.writeText(saved.entry.id);
-									setNotice("ID copied.");
+									setNotice(words.blockHistory.idCopied);
 								} catch {
-									setNotice("The ID could not be copied.");
+									setNotice(words.blockHistory.copyFailed);
 								}
 							}}
 						>
-							Copy ID
+							{words.blockHistory.copyId}
 						</Button>
 					)}
 				</div>

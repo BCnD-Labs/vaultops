@@ -5,15 +5,10 @@ import {
 	type BlockBlame,
 	blameBlocks,
 } from "../core/history/blame";
-import { type Note, parseNote } from "../core/note-format";
-import { VcsError, type VcsHost, type VcsLogEntry } from "../host/host";
-
-export interface BlockHistorySource {
-	vcs: VcsHost;
-	path: string;
-	noteId: string;
-	onShowHistory?: (commit: string) => void;
-}
+import { readBlockVersion } from "../core/history/block-version";
+import type { Note } from "../core/note-format";
+import { VcsError, type VcsLogEntry } from "../host/host";
+import type { BlockHistorySource } from "./BlockHistory";
 
 interface BlockHistory {
 	head: Note | null;
@@ -32,7 +27,11 @@ function missingPath(error: unknown) {
 	);
 }
 
-export function useBlockHistory({ vcs, path, noteId }: BlockHistorySource) {
+export function useBlockBlame({
+	host: { vcs },
+	path,
+	header: { noteId },
+}: BlockHistorySource) {
 	const [history, setHistory] = useState<BlockHistory | null>(null);
 	useEffect(() => {
 		let generation = 0;
@@ -42,18 +41,12 @@ export function useBlockHistory({ vcs, path, noteId }: BlockHistorySource) {
 			const key = JSON.stringify([commit, at]);
 			const cached = cache.get(key);
 			if (cached) return cached;
-			const read = vcs.show(commit, at).then(
-				(text) => {
-					const parsed = parseNote(text);
-					if (!parsed.note || parsed.problems.length)
-						throw new Error("This version could not be read.");
-					return parsed.note;
-				},
-				(error: unknown) => {
+			const read = vcs
+				.show(commit, at)
+				.then(readBlockVersion, (error: unknown) => {
 					if (missingPath(error)) return null;
 					throw error;
-				},
-			);
+				});
 			cache.set(key, read);
 			void read.catch(() => cache.delete(key));
 			if (cache.size > BLAME_LIMIT + 2) {

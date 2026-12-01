@@ -6,6 +6,7 @@ import {
 	render,
 	screen,
 	waitFor,
+	within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
@@ -29,11 +30,7 @@ const note = (a = "Saved text", b = "Second block"): Note => ({
 	})),
 });
 
-function show(
-	host: MemoryHost,
-	onShowHistory = vi.fn(),
-	onReviewChange?: (id: string) => void,
-) {
+function show(host: MemoryHost, onShowHistory = vi.fn()) {
 	const slot: NoteEditorSlot = {};
 	render(
 		<TooltipProvider>
@@ -41,9 +38,8 @@ function show(
 				doc={blocksToDoc(note().blocks)}
 				slot={slot}
 				noteId="n"
-				history={{ vcs: host.vcs, path, noteId: "n", onShowHistory }}
+				history={{ host, path, header: note().header, onShowHistory }}
 				onChange={() => {}}
-				onReviewChange={onReviewChange}
 			/>
 		</TooltipProvider>,
 	);
@@ -115,8 +111,8 @@ it("attributes a focused block through a rename and offers the saved word diff",
 	expect(await navigator.clipboard.readText()).toBe(edit.id);
 	await user.click(screen.getByRole("button", { name: "Show in History" }));
 	expect(onShowHistory).toHaveBeenCalledWith(edit.id);
-	expect(read.mock.calls).toEqual([
-		[rename.id, path],
+	expect(read.mock.calls).toContainEqual([rename.id, path]);
+	expect(read.mock.calls.filter(([id]) => id !== rename.id)).toEqual([
 		[edit.id, before],
 		[first.id, before],
 	]);
@@ -142,8 +138,10 @@ it("marks live edits and deletions, restores in one undo step, and clears on sav
 	act(() => editor.view.dispatch(editor.state.tr.insertText("Draft ", 1)));
 	const bar = await screen.findByRole("button", { name: "Edited block" });
 	expect(screen.getByRole("button", { name: "Not saved yet" })).toBeTruthy();
-	await user.click(bar);
-	await user.click(screen.getByRole("button", { name: "Restore this block" }));
+	await user.hover(bar);
+	await user.click(
+		await screen.findByRole("button", { name: "Restore this block" }),
+	);
 	expect(editor.state.doc.firstChild?.textContent).toBe("Saved text");
 	act(() => editor.commands.undo());
 	expect(editor.state.doc.firstChild?.textContent).toBe("Draft Saved text");
@@ -158,10 +156,13 @@ it("marks live edits and deletions, restores in one undo step, and clears on sav
 			),
 		),
 	);
-	await user.click(
+	fireEvent.keyDown(
 		await screen.findByRole("button", { name: "Block deleted here" }),
+		{ key: "ArrowDown" },
 	);
-	await user.click(screen.getByRole("button", { name: "Restore this block" }));
+	await user.click(
+		await screen.findByRole("button", { name: "Restore this block" }),
+	);
 	expect(editor.state.doc.lastChild?.textContent).toBe("Second block");
 	act(() => editor.commands.undo());
 	expect(editor.state.doc.childCount).toBe(1);
@@ -183,10 +184,10 @@ it("marks live edits and deletions, restores in one undo step, and clears on sav
 	).toBeTruthy();
 });
 
-it("hands a clicked single-block bar to the review callback", async () => {
+it("opens inline review from the bar and its card, and refreshes after saving and discarding", async () => {
 	const host = new MemoryHost();
+	await host.writeTextAtomic(path, serializeNote(note()));
 	await host.vcs.enable("Sam");
-	const review = vi.fn();
 	const rect = new DOMRect(40, 10, 300, 24);
 	const rects = {
 		0: rect,
@@ -195,9 +196,55 @@ it("hands a clicked single-block bar to the review callback", async () => {
 		[Symbol.iterator]: [rect][Symbol.iterator].bind([rect]),
 	};
 	vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue(rects);
-	show(host, undefined, review);
-	const [bar] = await screen.findAllByRole("button", { name: "New block" });
-	if (!bar) throw new Error("Missing bar");
-	fireEvent.click(bar);
-	expect(review).toHaveBeenCalledWith("a");
+	const editor = show(host);
+	const user = userEvent.setup();
+	await screen.findByRole("button", { name: /Sam, .*History turned on/ });
+	act(() => {
+		const edit = editor.state.tr.insertText("Draft ", 1);
+		edit.insertText("Discard me ", edit.doc.child(0).nodeSize + 1);
+		editor.view.dispatch(edit);
+	});
+
+	const [firstBar] = await screen.findAllByRole("button", {
+		name: "Edited block",
+	});
+	if (!firstBar) throw new Error("Missing first change bar");
+	await user.click(firstBar);
+	const peek = () => screen.findByRole("region", { name: "Block change" });
+	expect((await peek()).querySelector("ins")?.textContent).toContain("Draft");
+	await user.click(
+		within(await peek()).getByRole("button", { name: "Save this block…" }),
+	);
+	const save = screen.getByRole("dialog", { name: "Save this block" });
+	fireEvent.change(
+		within(save).getByRole("textbox", { name: "Save point description" }),
+		{
+			target: { value: "Kept the draft" },
+		},
+	);
+	await user.click(
+		within(save).getByRole("button", { name: "Make save point" }),
+	);
+	act(() => editor.commands.setTextSelection(1));
+	await screen.findByRole("button", { name: /Sam, .*Kept the draft/ });
+	expect(screen.queryByRole("region", { name: "Block change" })).toBeNull();
+
+	await user.hover(await screen.findByRole("button", { name: "Edited block" }));
+	const card = await screen.findByRole("dialog", { name: "Block history" });
+	await user.click(within(card).getByRole("button", { name: "Review change" }));
+	expect((await peek()).querySelector("ins")?.textContent).toContain(
+		"Discard me",
+	);
+	await user.click(
+		within(await peek()).getByRole("button", { name: "Discard" }),
+	);
+	await user.click(screen.getByRole("button", { name: "Discard change" }));
+	await screen.findByText(/Use Undo to bring it back/);
+	act(() => editor.commands.setTextSelection(1));
+	await screen.findByRole("button", { name: /Sam, .*Kept the draft/ });
+	await waitFor(() =>
+		expect(screen.queryByRole("button", { name: "Edited block" })).toBeNull(),
+	);
+	expect(editor.getText()).toBe("Draft Saved text\n\nSecond block");
+	expect(host.historyLog.at(-1)).toBe("Kept the draft");
 });

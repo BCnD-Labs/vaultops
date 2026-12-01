@@ -27,6 +27,25 @@ export function describeHostContract(name: string, makeHost: () => Host) {
 			host = makeHost();
 		});
 
+		it("keeps a partial save separate from the working note and refuses a stale base", async () => {
+			await host.writeTextAtomic("a.vnote", "before");
+			await host.vcs.enable("Sam");
+			const base = (await host.vcs.log({ skip: 0, limit: 1 })).entries[0];
+			if (!base) throw new Error("History must start with a save point.");
+			await host.writeTextAtomic("a.vnote", "working");
+			await host.vcs.savePartial("One block", "a.vnote", "partial", base.id);
+			const current = (await host.vcs.log({ skip: 0, limit: 1 })).entries[0];
+			expect(current?.subject).toBe("One block");
+			expect(await host.vcs.show(current?.id ?? "", "a.vnote")).toBe("partial");
+			expect(await host.readText("a.vnote")).toBe("working");
+			expect((await host.vcs.status()).changes).toEqual([
+				{ path: "a.vnote", kind: "modified" },
+			]);
+			await expect(
+				host.vcs.savePartial("Stale", "a.vnote", "overwritten", base.id),
+			).rejects.toThrow(/last save point changed/);
+		});
+
 		it("keeps the app's own files apart from the vault", async () => {
 			expect(await host.readAppFile("session.json")).toBeNull();
 			await host.writeAppFile("session.json", "one");

@@ -3,6 +3,27 @@ const SHARED_WORDS = {
 	loadingChanges: "Loading changes…",
 	noChanges: "No changes.",
 	discard: "Discard",
+	block: {
+		review: "Review change",
+		discard: "Discard change",
+		confirmDiscard: "Discard block change?",
+		mergeRefusal:
+			"Finish or cancel the merge before saving or discarding a block.",
+	},
+	blockHistory: {
+		added: "New block",
+		edited: "Edited block",
+		deletedHere: (count: number) =>
+			count === 1 ? "Block deleted here" : `${count} blocks deleted here`,
+		deletedBlock: "Deleted block",
+		unnamedBlock: (index: number) => `Block ${index + 1}`,
+		comparePrevious: "Compare with previous",
+		restore: "Restore this block",
+		restoreFailed: "This block could not be restored in its current layout.",
+		copyId: "Copy ID",
+		idCopied: "ID copied.",
+		copyFailed: "The ID could not be copied.",
+	},
 	branch: {
 		none: "(no branch)",
 		list: "Branches",
@@ -68,6 +89,12 @@ const VCS_WORDS = {
 		diff: "Changes",
 		diffSinceThen: "Changes since then",
 		blockUnsaved: "Not saved yet",
+		block: {
+			save: "Save this block",
+			missingBase: "There is no save point to compare with.",
+			stale: "The note or save point changed. Review the block again.",
+			baseChanged: "The last save point changed. Review the block again.",
+		},
 	},
 	git: {
 		history: "log",
@@ -105,6 +132,12 @@ const VCS_WORDS = {
 		diff: "Diff",
 		diffSinceThen: "Diff since then",
 		blockUnsaved: "Not committed yet",
+		block: {
+			save: "Commit this block",
+			missingBase: "There is no commit to compare with.",
+			stale: "The note or commit changed. Review the block again.",
+			baseChanged: "The last commit changed. Review the block again.",
+		},
 	},
 };
 
@@ -122,6 +155,13 @@ function labels(mode: VcsWordMode) {
 	return {
 		...SHARED_WORDS,
 		...terms,
+		block: {
+			...SHARED_WORDS.block,
+			...terms.block,
+			saveAction: `${terms.block.save}…`,
+			saveDescription: `Create a ${terms.savePoint} for this block and any blocks inside it.`,
+			discardDescription: `Restore this block from ${lastSavePoint}. You can undo this in the editor.`,
+		},
 		historyTitle,
 		enableAtSettingsPath: `${terms.enableInSettings} → History`,
 		openHistory: `Open ${historyTitle}`,
@@ -132,6 +172,7 @@ function labels(mode: VcsWordMode) {
 			`${count} ${count === 1 ? terms.savePoint : terms.savePoints}`,
 		lastSavePoint,
 		blockHistory: {
+			...SHARED_WORDS.blockHistory,
 			title: `Block ${terms.history}`,
 			show: `Show in ${historyTitle}`,
 			deleted: `Deleted since ${lastSavePoint}`,
@@ -180,6 +221,46 @@ const gitErrorWords = new Map([
 		`${WORDS.git.disabled.toLowerCase()} for this vault`,
 	],
 	["history is already on for this vault", WORDS.git.alreadyEnabled],
+	[WORDS.plain.block.missingBase, WORDS.git.block.missingBase],
+	[WORDS.plain.block.baseChanged, WORDS.git.block.baseChanged],
+	[
+		"the last save point changed; review the block again",
+		"the last commit changed; review the block again",
+	],
+	[
+		"finish or cancel the merge before saving a block",
+		"finish or cancel the merge before committing a block",
+	],
+	[
+		"other changes are staged in git; unstage them before saving a block",
+		"other changes are staged in Git; unstage them before committing a block",
+	],
+	[
+		"there is no isolated block change to save",
+		"there is no isolated block change to commit",
+	],
+	[
+		"the last save point does not contain a regular note at this path",
+		"the last commit does not contain a regular note at this path",
+	],
+	[
+		"this note's path differs from the path in history",
+		"this note's path differs from the path in Git",
+	],
+	[
+		"the history folder is a symbolic link",
+		"the Git folder is a symbolic link",
+	],
+	["could not inspect the history index", "could not inspect the Git index"],
+	[
+		"the history index is not a regular file",
+		"the Git index is not a regular file",
+	],
+	["could not copy the history index", "could not copy the Git index"],
+	[
+		"could not publish the updated history index",
+		"could not publish the updated Git index",
+	],
 	["unknown save point", "unknown commit"],
 	["choose at least one file to save", "stage at least one file to commit"],
 	["could not write a history file", "could not write a repository file"],

@@ -12,6 +12,10 @@ function DropdownMenu(props: ComponentProps<typeof P.Root>) {
 	return <P.Root data-slot="dropdown-menu" {...props} />;
 }
 
+function DropdownMenuGroup(props: ComponentProps<typeof P.Group>) {
+	return <P.Group data-slot="dropdown-menu-group" {...props} />;
+}
+
 function DropdownMenuTrigger(props: ComponentProps<typeof P.Trigger>) {
 	return <P.Trigger data-slot="dropdown-menu-trigger" {...props} />;
 }
@@ -131,6 +135,7 @@ export {
 	DropdownMenu,
 	DropdownMenuCheckboxItem,
 	DropdownMenuContent,
+	DropdownMenuGroup,
 	DropdownMenuItem,
 	DropdownMenuLabel,
 	DropdownMenuRadioGroup,

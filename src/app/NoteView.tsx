@@ -131,7 +131,6 @@ export interface NoteViewProps {
 	links?: LinkSource;
 	/** The note cannot be typed in for a moment (a block is being moved). */
 	locked?: boolean;
-	historyHost?: Pick<Host, "vcs">;
 }
 
 export function NotePreview({
@@ -209,7 +208,6 @@ export function NoteView({
 	views,
 	links,
 	locked = false,
-	historyHost,
 }: NoteViewProps) {
 	// The block count follows what is typed, not only what was loaded.
 	const [doc, setDoc] = useState(liveDoc ?? opened.doc);
@@ -602,13 +600,14 @@ export function NoteView({
 						onInsertView={viewSource ? insertView : undefined}
 						forms={formSource}
 						history={
-							historyHost && opened.note
+							coverHost && path && opened.note
 								? {
-										vcs: historyHost.vcs,
-										path: opened.path,
-										noteId: opened.note.header.noteId,
+										host: coverHost,
+										path,
+										header: opened.note.header,
+										readOnly: !writable,
 										onShowHistory: openNoteHistory
-											? (commit) => openNoteHistory(opened.path, commit)
+											? (commit) => openNoteHistory(path, commit)
 											: undefined,
 									}
 								: undefined
@@ -827,7 +826,6 @@ function PaneNote({
 			views={views}
 			links={links}
 			locked={locked || editorElsewhere}
-			historyHost={session.host}
 			onRetry={session.retry}
 			onLoadDisk={onLoadDisk}
 			onSaveCopy={onSaveCopy}

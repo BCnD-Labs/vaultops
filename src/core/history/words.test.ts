@@ -23,6 +23,11 @@ it("defaults to Plain and gives both vocabularies singular and plural labels", (
 		"Not saved yet",
 		"Not committed yet",
 	]);
+	expect([plain.block.saveAction, git.block.saveAction]).toEqual([
+		"Save this block…",
+		"Commit this block…",
+	]);
+	expect(git.block.discardDescription).toContain("the last commit");
 	expect([plain.countSavePoints(1), plain.countSavePoints(0)]).toEqual([
 		"1 save point",
 		"0 save points",
@@ -71,12 +76,15 @@ const vcsFiles = [
 	"app/SettingsScreen.tsx",
 	"app/change-dots.tsx",
 	"app/commands.ts",
+	"core/history/block-version.ts",
 	"core/history/merge-run.ts",
 	"core/history/restore-vault.ts",
 	"editor/BlockHistoryCard.tsx",
 	"editor/EditorBlockHistory.tsx",
 	"editor/restore-history-block.ts",
-	"editor/useBlockHistory.ts",
+	"editor/useBlockBlame.ts",
+	"editor/BlockHistory.tsx",
+	"editor/NoteEditor.tsx",
 ];
 
 // These are route, section and tab IDs, including where those IDs are typed.

@@ -14,7 +14,7 @@ export function restoreVersion(old: Note, current: Note | null): Note {
 }
 
 /** A block and everything nested under it, in file order. */
-export function withChildren(blocks: Block[], id: string): Block[] {
+function withChildren(blocks: Block[], id: string): Block[] {
 	const ids = new Set([id]);
 	const out: Block[] = [];
 	for (const block of blocks) {

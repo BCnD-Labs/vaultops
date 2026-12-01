@@ -1,7 +1,7 @@
 import type { Editor } from "@tiptap/core";
 import { closeHistory } from "@tiptap/pm/history";
 import type { Node } from "@tiptap/pm/model";
-import { withChildren } from "../core/history/restore";
+import { blockTree } from "../core/history/block-version";
 import type { Note } from "../core/note-format";
 import {
 	blocksToDoc,
@@ -26,7 +26,7 @@ export function restoreHistoryBlock(editor: Editor, version: Note, id: string) {
 	const { state, view } = editor;
 	const positions = blockPositions(state.doc);
 	const current = positions.get(id);
-	const saved = withChildren(version.blocks, id);
+	const saved = blockTree(version.blocks, id);
 	const root = saved[0];
 	if (!root) return false;
 	const live =

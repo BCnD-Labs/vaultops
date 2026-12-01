@@ -17,6 +17,7 @@ import {
 import { type Note, parseNote } from "../core/note-format";
 import type { Host, VcsLogEntry } from "../host/host";
 import { NoteBlocks } from "./CanvasCard";
+import { HISTORY_CHANGED } from "./change-dots";
 import { NoteDiffView } from "./NoteDiffView";
 import { useVcsWords } from "./useVcsWords";
 
@@ -96,7 +97,12 @@ export function NoteHistoryPanel({
 		}
 	};
 
-	const load = async (skip: number, commit?: string, signal?: AbortSignal) => {
+	const load = async (
+		skip: number,
+		commit?: string,
+		signal?: AbortSignal,
+		limit = commit ? BLAME_LIMIT : PAGE,
+	) => {
 		try {
 			const status = await host.vcs.status();
 			if (signal?.aborted) return;
@@ -105,7 +111,7 @@ export function NoteHistoryPanel({
 			const page = await host.vcs.log({
 				path,
 				skip,
-				limit: commit ? BLAME_LIMIT : PAGE,
+				limit,
 			});
 			if (signal?.aborted) return;
 			setError(null);
@@ -122,13 +128,29 @@ export function NoteHistoryPanel({
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: reload when the note, host or requested save point changes.
 	useEffect(() => {
-		const controller = new AbortController();
+		let controller: AbortController | undefined;
+		let requestedCommit = request?.commit;
 		setPicked(null);
 		setVersion(null);
-		void load(0, request?.commit, controller.signal);
+		const refresh = () => {
+			controller?.abort();
+			const read = new AbortController();
+			controller = read;
+			void load(
+				0,
+				requestedCommit,
+				read.signal,
+				request ? BLAME_LIMIT : PAGE,
+			).then(() => {
+				if (!read.signal.aborted) requestedCommit = undefined;
+			});
+		};
+		refresh();
+		window.addEventListener(HISTORY_CHANGED, refresh);
 		return () => {
-			controller.abort();
+			controller?.abort();
 			selection.current++;
+			window.removeEventListener(HISTORY_CHANGED, refresh);
 		};
 	}, [host, path, request]);
 

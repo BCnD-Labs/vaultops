@@ -8,7 +8,7 @@ export const ChangedPaths = createContext<ReadonlySet<string>>(new Set());
 
 export const HISTORY_CHANGED = "vaultops:history-changed";
 
-/** Tell the dots to look again now (after a save point, switch, merge…). */
+/** Refresh history views after a save point, branch switch, merge or discard. */
 export function historyChanged(): void {
 	window.dispatchEvent(new Event(HISTORY_CHANGED));
 }

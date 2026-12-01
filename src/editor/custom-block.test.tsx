@@ -297,3 +297,25 @@ it("moves a body block out through the existing Move out command", () => {
 	expect(parentOf(editor, "section-a-body")).toBeNull();
 	editor.state.doc.check();
 });
+
+it("renders a stylesheet scoped to a styled custom block's id and none for an unstyled block", async () => {
+	open();
+	const styled = (await screen.findByText("Essay outline")).closest(
+		"[data-custom-block]",
+	);
+	const styleEl = styled?.querySelector("style");
+	const css = styleEl?.textContent ?? "";
+	expect(css).toContain('[data-custom-block="outline"] {');
+	expect(css).toContain("border-color: var(--tone-blue);");
+	expect(css).toContain("border-style: dashed;");
+	expect(css).toContain('[data-custom-block="outline"] .cb-heading {');
+	expect(css).toContain(
+		'[data-mode="dark"] [data-custom-block="outline"] .cb-title {',
+	);
+	expect(css).not.toContain('[data-custom-block="aside"]');
+
+	const unstyled = screen
+		.getByText("Check the sources")
+		.closest("[data-custom-block]");
+	expect(unstyled?.querySelector("style")).toBeNull();
+});

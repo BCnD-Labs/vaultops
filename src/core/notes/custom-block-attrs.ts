@@ -1,3 +1,5 @@
+import { applyCustomBlockStyle as renderCustomBlockStyle } from "../custom-blocks/style";
+
 const colour =
 	/^(?:red|orange|yellow|green|teal|blue|purple|pink|gray|#[\da-fA-F]{6})$/;
 const length = (value: unknown) =>
@@ -59,11 +61,10 @@ export function validCustomBlockCss(value: unknown): boolean {
 	);
 }
 
-// STOPGAP(custom-block-style): call the scoped style engine from #196.
 export function applyCustomBlockStyle(
-	_blockId: string,
-	_style: unknown,
-	_css: unknown,
+	blockId: string,
+	style: unknown,
+	css: unknown,
 ): string | undefined {
-	return undefined;
+	return renderCustomBlockStyle(blockId, style, css);
 }

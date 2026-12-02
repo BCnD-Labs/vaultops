@@ -208,6 +208,16 @@ it("manages a block design and inserts independent copies through both entry poi
 		screen.getByRole("textbox", { name: "Section 1 hint" }),
 		"State the main claim",
 	);
+	fireEvent.change(manager.getByRole("spinbutton", { name: "Padding (px)" }), {
+		target: { value: "14" },
+	});
+	await u.click(manager.getByRole("button", { name: "Advanced" }));
+	fireEvent.change(
+		manager.getByRole("textbox", { name: "Title dark mode CSS" }),
+		{
+			target: { value: "color: rebeccapurple" },
+		},
+	);
 	await u.click(manager.getByRole("button", { name: "Save" }));
 	await waitFor(() => expect(screen.queryByText("Unsaved changes")).toBeNull());
 	const { note: saved } = await loadNote(host, designPath);
@@ -217,6 +227,8 @@ it("manages a block design and inserts independent copies through both entry poi
 			design && {
 				name: design.name,
 				icon: design.icon,
+				style: design.style,
+				css: design.css,
 				sections: design.sections.map(({ title, hint }) => ({ title, hint })),
 			}
 		);
@@ -224,6 +236,8 @@ it("manages a block design and inserts independent copies through both entry poi
 	expect(structure(saved)).toEqual({
 		name: "Essay outline",
 		icon: "clipboard-list",
+		style: { padding: 14 },
+		css: { dark: { title: "color: rebeccapurple" } },
 		sections: [
 			{ title: "Thesis", hint: "State the main claim" },
 			{ title: "{{title}}", hint: "" },

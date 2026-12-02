@@ -1,4 +1,14 @@
-import { applyCustomBlockStyle as renderCustomBlockStyle } from "../custom-blocks/style";
+import {
+	type CustomBlockCss,
+	type CustomBlockStyle,
+	applyCustomBlockStyle as renderCustomBlockStyle,
+} from "../custom-blocks/style";
+
+export interface CustomBlockAppearance {
+	icon?: string;
+	style?: CustomBlockStyle;
+	css?: CustomBlockCss;
+}
 
 const colour =
 	/^(?:red|orange|yellow|green|teal|blue|purple|pink|gray|#[\da-fA-F]{6})$/;
@@ -45,7 +55,9 @@ function entriesMatch(
 	);
 }
 
-export function validCustomBlockStyle(value: unknown): boolean {
+export function validCustomBlockStyle(
+	value: unknown,
+): value is CustomBlockStyle {
 	return entriesMatch(
 		value,
 		(key, value) =>
@@ -53,11 +65,21 @@ export function validCustomBlockStyle(value: unknown): boolean {
 	);
 }
 
-export function validCustomBlockCss(value: unknown): boolean {
+export function validCustomBlockCss(value: unknown): value is CustomBlockCss {
 	const part = (key: string, value: unknown) =>
 		cssParts.has(key) && cssDeclarations(value);
 	return entriesMatch(value, (key, value) =>
 		key === "dark" ? entriesMatch(value, part) : part(key, value),
+	);
+}
+
+export function validCustomBlockAppearance({
+	style,
+	css,
+}: CustomBlockAppearance) {
+	return (
+		(style === undefined || validCustomBlockStyle(style)) &&
+		(css === undefined || validCustomBlockCss(css))
 	);
 }
 

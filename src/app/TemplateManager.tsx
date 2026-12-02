@@ -38,6 +38,7 @@ import {
 	designBlocks,
 	newBlockDesign,
 } from "../core/notes/block-designs";
+import { validCustomBlockAppearance } from "../core/notes/custom-block-attrs";
 import {
 	headerProps,
 	type PropertyValue,
@@ -249,6 +250,8 @@ export function TemplateManager({
 	const entry = list?.templates.find((t) => t.path === selected) ?? null;
 	const readable = entry?.note ? checkBlocks(entry.note.blocks) : null;
 	const design = blocksTab && entry ? blockDesign(entry.note) : null;
+	const validDesignDraft =
+		!designDraft || validCustomBlockAppearance(designDraft);
 	const editable =
 		writable && readable?.ok === true && (!blocksTab || !!design);
 	// The editor reads this once when it starts; it is restarted by its `key`.
@@ -321,7 +324,8 @@ export function TemplateManager({
 		return next;
 	};
 	const save = async () => {
-		if (!entry || !editable || !dirty || mutating.current) return;
+		if (!entry || !editable || !dirty || !validDesignDraft || mutating.current)
+			return;
 		mutating.current = true;
 		setSaving(true);
 		try {
@@ -911,6 +915,7 @@ export function TemplateManager({
 								) : (
 									<>
 										<BlockDesignEditor
+											key={entry.path}
 											design={designDraft ?? design}
 											editable={editable && !saving}
 											onRename={() =>
@@ -933,7 +938,7 @@ export function TemplateManager({
 											{writable && (
 												<Button
 													size="sm"
-													disabled={!dirty || saving}
+													disabled={!dirty || saving || !validDesignDraft}
 													onClick={() => void save()}
 												>
 													Save

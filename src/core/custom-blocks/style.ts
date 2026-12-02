@@ -120,6 +120,8 @@ export interface CompileCustomBlockStyleOptions {
 	parseCss?: CssDeclarationParser;
 	/** Maximum allowed `z-index` integer. Defaults to `MAX_CUSTOM_BLOCK_Z_INDEX` (3). */
 	maxZIndex?: number;
+	/** Force a mode for an isolated preview. Defaults to following app appearance. */
+	colorMode?: CustomBlockCssMode;
 }
 
 export interface CompiledCustomBlockStyle {
@@ -850,7 +852,11 @@ export function compileCustomBlockStyle(
 
 	const chunks: string[] = [...lightRules];
 
-	if (darkRules.length > 0) {
+	if (options?.colorMode === "dark") {
+		for (const { part, declarations } of darkRules) {
+			chunks.push(formatRule(blockSelector(input.id, part), declarations));
+		}
+	} else if (options?.colorMode !== "light" && darkRules.length > 0) {
 		for (const { part, declarations } of darkRules) {
 			chunks.push(
 				formatRule(

@@ -19,5 +19,5 @@ Planned, in no fixed order: pushing a vault's history to a git host you choose
 version of VaultOps on the maintainer's own server; managing your code
 repositories the same way as notes, with optional pushing to GitHub; signed
 releases with a built-in updater instead of the install script; more live view
-layouts (board, gallery and calendar); adding and styling custom blocks from the app; a screen for sorting brain dumps; and a
+layouts (board, gallery and calendar); a screen for sorting brain dumps; and a
 screen for the recovery folder. Until sync exists, nothing leaves your Mac.

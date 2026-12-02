@@ -6,6 +6,11 @@ import {
 } from "../note-format";
 import { cloneBlock } from "./block-move";
 import { attrsOf } from "./canvas-ops";
+import {
+	type CustomBlockAppearance,
+	validCustomBlockCss,
+	validCustomBlockStyle,
+} from "./custom-block-attrs";
 
 export interface DesignSection {
 	id: string;
@@ -13,7 +18,7 @@ export interface DesignSection {
 	hint: string;
 }
 
-export interface BlockDesign {
+export interface BlockDesign extends CustomBlockAppearance {
 	root: Block & { id: string };
 	name: string;
 	icon: string | undefined;
@@ -83,7 +88,7 @@ export function blockDesign(note: Note | null): BlockDesign | null {
 			count += 1 + blocks.length;
 		}
 	if (count !== note.blocks.length) return null;
-	const { name, icon } = attrsOf(root);
+	const { name, icon, style, css } = attrsOf(root);
 	return {
 		root: { ...root, id: root.id },
 		name:
@@ -93,6 +98,8 @@ export function blockDesign(note: Note | null): BlockDesign | null {
 					? note.header.title
 					: "",
 		icon: typeof icon === "string" ? icon : undefined,
+		style: validCustomBlockStyle(style) ? style : undefined,
+		css: validCustomBlockCss(css) ? css : undefined,
 		sections,
 	};
 }
@@ -101,12 +108,18 @@ export function designBlocks({
 	root,
 	name,
 	icon,
+	style,
+	css,
 	sections,
 }: BlockDesign): Block[] {
 	const attrs = { ...attrsOf(root) };
 	attrs.name = name;
 	if (icon) attrs.icon = icon;
 	else delete attrs.icon;
+	if (style) attrs.style = { ...style };
+	else delete attrs.style;
+	if (css) attrs.css = { ...css };
+	else delete attrs.css;
 	const paragraph = (parent: string): Block => ({
 		id: crypto.randomUUID(),
 		type: "paragraph",

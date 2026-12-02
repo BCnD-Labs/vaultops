@@ -572,13 +572,22 @@
 }
 
 .cb-title {
+	flex: 1;
+	min-width: 0;
 	display: flex;
 	align-items: center;
 	gap: var(--space-2);
 	font-weight: 600;
 }
 
-.cb-title > button {
+.cb-titlebar {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+}
+
+.cb-titlebar > button {
+	flex: none;
 	margin-inline-start: auto;
 }
 

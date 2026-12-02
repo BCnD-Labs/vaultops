@@ -242,6 +242,19 @@ it("lists matching notes first and offers Create note after them", async () => {
 	expect(p.onCreateNote).not.toHaveBeenCalled();
 });
 
+it("runs a command typed by name on Enter instead of creating a note", async () => {
+	const user = userEvent.setup();
+	const { p, open } = renderBar();
+	open();
+	await user.type(
+		screen.getByRole("combobox", { name: "Find or create a note" }),
+		"New folder",
+	);
+	await user.keyboard("{Enter}");
+	expect(p.onNewFolder).toHaveBeenCalledOnce();
+	expect(p.onCreateNote).not.toHaveBeenCalled();
+});
+
 it("finds a note by a word in its text, after the title matches, and opens it", async () => {
 	const user = userEvent.setup();
 	const p = props();
@@ -266,10 +279,11 @@ it("finds a note by a word in its text, after the title matches, and opens it", 
 	expect(group?.textContent).toContain("Meeting");
 	expect(group?.textContent).toContain("talked about the budget");
 	expect(group?.querySelector("mark")?.textContent).toBe("budget");
-	// Creating stays first: a search for words you meant as a title still creates.
-	expect(screen.getAllByRole("option")[0]?.textContent).toContain(
-		"Create note: budget",
-	);
-	await user.click(screen.getByText("Meeting"));
+	// The text match leads and Enter opens it; Create note waits at the end.
+	const options = screen.getAllByRole("option");
+	expect(options[0]?.textContent).toContain("Meeting");
+	expect(options.at(-1)?.textContent).toContain("Create note: budget");
+	await user.keyboard("{Enter}");
 	expect(p.onOpenNote).toHaveBeenCalledWith("Meeting.vnote");
+	expect(p.onCreateNote).not.toHaveBeenCalled();
 });

@@ -232,11 +232,6 @@ export function CommandBar({
 					onValueChange={setQuery}
 				/>
 				<CommandList>
-					{createTitle &&
-						writable &&
-						matches.length === 0 &&
-						cardMatches.length === 0 &&
-						createItem}
 					{matches.length > 0 && (
 						<CommandGroup heading="Notes">
 							{matches.map((row) => (
@@ -270,10 +265,6 @@ export function CommandBar({
 							))}
 						</CommandGroup>
 					)}
-					{createTitle &&
-						writable &&
-						(matches.length > 0 || cardMatches.length > 0) &&
-						createItem}
 					{inNotes.length > 0 && (
 						<CommandGroup heading="In notes">
 							{inNotes.map((hit) => (
@@ -316,6 +307,10 @@ export function CommandBar({
 							))}
 						</CommandGroup>
 					))}
+					{/* Creating comes last: Enter opens the best match (a note, a
+					    word in a note, a command) and only creates when nothing
+					    else fits. Testers kept making stray notes when it led. */}
+					{createTitle && writable && createItem}
 				</CommandList>
 			</CommandDialog>
 		</>

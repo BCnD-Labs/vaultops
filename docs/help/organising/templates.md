@@ -2,7 +2,7 @@
 title: Templates
 summary: Save reusable starting points, insert them into notes, start new notes from them, and give folders a template.
 section: organising
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-02
 related:
   - organising/template-placeholders.md
   - organising/note-types.md
@@ -59,7 +59,7 @@ Give a folder a template, and every new note made in that folder (or a folder
 inside it) starts from it.
 
 1. In the Template manager, select the template.
-2. Open **Folder rules** and click **Assign template to folder**.
+2. Open **Folder rules** and click **Add rule**.
 3. Pick the folder. **Include subfolders** is on by default.
 
 The closest folder wins: a rule on `Meetings/1-1` beats one on `Meetings`. A

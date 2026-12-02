@@ -2314,7 +2314,9 @@ export function App({ host }: { host: Host }) {
 									noteId={session?.opened?.note?.header.noteId}
 									noteTitle={session?.title}
 									historyHost={vaultHost}
-									notePath={session?.opened?.path}
+									// The live path: a title change renames the file, and
+									// history asked about the old name until reopened.
+									notePath={session?.livePath ?? session?.opened?.path}
 									onApplyVersion={applyVersion}
 									changes={
 										view?.writable

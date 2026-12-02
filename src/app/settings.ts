@@ -23,6 +23,10 @@ import {
 } from "../core/settings/registry";
 import { SHORTCUT_SETTING_DEFS } from "../core/settings/shortcuts";
 import {
+	parseSlashLayout,
+	type SlashLayout,
+} from "../core/settings/slash-layout";
+import {
 	type ColorKey,
 	colorGroups,
 	colorKeys,
@@ -323,6 +327,20 @@ const NEW_DEFS = [
 		type: "toggle",
 		default: true,
 		keywords: ["code", "codeblock", "highlight", "lines", "emphasis"],
+		sparse: true,
+	},
+	{
+		// Drawn by SlashMenuSettings, not as a text box (see SettingsScreen).
+		key: "editor.slashMenu",
+		section: "editor",
+		group: "Slash menu",
+		label: "Slash menu layout",
+		description:
+			"Which blocks the / menu shows and in what order. Hidden blocks wait under Show more….",
+		type: "text",
+		default: "",
+		maxLength: 20000,
+		keywords: ["slash", "/", "block menu", "insert", "reorder", "hide"],
 		sparse: true,
 	},
 	{
@@ -632,6 +650,10 @@ const browserStorage: SettingsStorage = {
 };
 
 export const settings = createSettings(SETTING_DEFS, browserStorage);
+
+/** The user's slash menu layout, read fresh each time the menu opens. */
+export const slashMenuLayout = (): SlashLayout =>
+	parseSlashLayout(settings.get("editor.slashMenu"));
 
 /** Day of the week the calendar starts on: 0 = Sunday, 1 = Monday. */
 export const weekStartsOnValue = (value: string): 0 | 1 =>

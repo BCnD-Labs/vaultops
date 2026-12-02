@@ -330,3 +330,33 @@ it("offers Live view only in a note's own editor with the feature on", () => {
 		views({ columns: true, views: true, enabled: (id) => id !== "live-views" }),
 	).toBe(false);
 });
+
+describe("slash menu layout", () => {
+	const layout = {
+		sections: ["Media"],
+		order: ["heading2", "paragraph"],
+		hidden: ["quote"],
+	};
+
+	it("follows the user's order and moves hidden items under More, after everything", () => {
+		const items = filterSlashItems("", { columns: true, layout });
+		expect(items[0]?.section).toBe("Media");
+		const write = items.filter((item) => item.section === "Write");
+		expect(write.slice(0, 2).map((item) => item.id)).toEqual([
+			"heading2",
+			"paragraph",
+		]);
+		expect(write.some((item) => item.id === "quote")).toBe(false);
+		expect(items.at(-1)).toMatchObject({ id: "quote", section: "More" });
+	});
+
+	it("still finds a hidden item by name, in its own section", () => {
+		const items = filterSlashItems("quote", { columns: true, layout });
+		expect(items[0]).toMatchObject({ id: "quote", section: "Write" });
+	});
+
+	it("keeps recent items at the top even when hidden", () => {
+		const items = filterSlashItems("", { columns: true, layout }, ["quote"]);
+		expect(items[0]).toMatchObject({ id: "quote", section: "Recent" });
+	});
+});

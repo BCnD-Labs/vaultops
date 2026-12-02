@@ -1959,3 +1959,9 @@ span.note-link-chip:hover {
 	gap: 0.25rem;
 	margin-top: 0.5rem;
 }
+
+/* "Show more…" / "Show less": unfolds the blocks moved out of the main list. */
+.slash-menu-more {
+	border-top: var(--border-width) solid var(--line);
+	color: var(--muted-foreground);
+}

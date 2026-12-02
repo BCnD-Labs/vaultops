@@ -62,6 +62,7 @@ import { NoteIconPicker } from "./NoteIconPicker";
 import { NoteDetails } from "./NoteMetadata";
 import { PropertiesBlock } from "./PropertiesBlock";
 import { SaveTemplateDialog } from "./SaveTemplateDialog";
+import { slashMenuLayout } from "./settings";
 import { TemplatePicker } from "./TemplatePicker";
 import { useTemplatePrompt } from "./TemplatePromptDialog";
 import type { TypeApi } from "./TypeRow";
@@ -638,6 +639,7 @@ export function NoteView({
 						onChooseFrame={canFrame ? setFramePicker : undefined}
 						links={links}
 						featureOn={featureEnabled}
+						slashLayout={slashMenuLayout}
 						images={images}
 						onInsertView={viewSource ? insertView : undefined}
 						forms={formSource}

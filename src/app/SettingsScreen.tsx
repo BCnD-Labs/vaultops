@@ -49,6 +49,7 @@ import { buildCommit } from "./build-info";
 import { type HistoryHost, HistorySection } from "./HistorySection";
 import { SettingControl } from "./SettingControl";
 import { ShortcutsList } from "./ShortcutsSection";
+import { SlashMenuSettings } from "./SlashMenuSettings";
 import { SETTING_DEFS, settings } from "./settings";
 import { TextSizeSettings } from "./TextSizeSettings";
 import { type UpdateHost, UpdateSection } from "./UpdateSection";
@@ -215,6 +216,12 @@ const TEXT_SIZE_SEARCH = {
 		"body",
 	],
 };
+const SLASH_MENU_SEARCH = {
+	label: "Slash menu",
+	description:
+		"Choose which blocks the / menu shows and their order; the rest wait under Show more.",
+	keywords: ["slash", "/", "block menu", "insert", "reorder", "hide", "blocks"],
+};
 const TRANSFER_SEARCH = {
 	label: "Export and import settings",
 	description: "Copy your settings out as JSON, or load them from JSON.",
@@ -235,8 +242,12 @@ function shortcutsMatch(query: string): boolean {
 	);
 }
 
-/** The text size settings are drawn together by `TextSizeSettings`, not row by row. */
-const isTextSize = (def: SettingDef) => def.key.startsWith("editor.size.");
+/**
+ * Settings drawn by their own panels, not row by row: the text sizes
+ * (`TextSizeSettings`) and the slash menu layout (`SlashMenuSettings`).
+ */
+const isTextSize = (def: SettingDef) =>
+	def.key.startsWith("editor.size.") || def.key === "editor.slashMenu";
 
 function modeOfDef(def: SettingDef): "light" | "dark" | null {
 	const part = def.store?.path[0];
@@ -422,6 +433,11 @@ export function SettingsScreen({
 						<TextSizeSettings />
 					</Group>
 				)}
+				{id === "editor" && (
+					<Group title="Slash menu">
+						<SlashMenuSettings />
+					</Group>
+				)}
 				{id === "advanced" && (
 					<Group>
 						<SettingsTransfer />
@@ -463,6 +479,12 @@ export function SettingsScreen({
 			),
 			matchesQuery(TEXT_SIZE_SEARCH, query, "Editor") && (
 				<TextSizeSettings key="text-size" />
+			),
+			matchesQuery(SLASH_MENU_SEARCH, query, "Editor") && (
+				<div key="slash-menu">
+					<h3 className="section-label">Slash menu</h3>
+					<SlashMenuSettings />
+				</div>
 			),
 			matchesQuery(UPDATES_SEARCH, query, "General") && (
 				<UpdateSection key="updates" host={host} pollMs={updatePollMs} />

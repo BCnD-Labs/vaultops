@@ -33,6 +33,7 @@ import { SendToBlock } from "../app/SendToDialog";
 import { useFeature } from "../app/useFeature";
 import type { Note } from "../core/note-format";
 import { turnIntoFlashcard } from "../core/notes/send-to";
+import type { SlashLayout } from "../core/settings/slash-layout";
 import {
 	type BlockHistorySource,
 	reviewBlockChange,
@@ -75,7 +76,11 @@ import {
 	TEMPLATE_EVENT,
 	VIEW_EVENT,
 } from "./slash-items";
-import { setSlashCustomBlocks, setSlashFeatureCheck } from "./slash-menu";
+import {
+	setSlashCustomBlocks,
+	setSlashFeatureCheck,
+	setSlashLayout,
+} from "./slash-menu";
 import { TableEdgeBars, TableMenuContent } from "./TableControls";
 import { WordComplete } from "./word-complete";
 import "./editor.css";
@@ -120,6 +125,8 @@ export interface NoteEditorProps {
 	links?: LinkSource;
 	/** Whether a feature is on; the slash menu hides the items of a feature that is off. */
 	featureOn?: (featureId: string) => boolean;
+	/** The user's slash menu order and hidden items, read when the menu opens. */
+	slashLayout?: () => SlashLayout;
 	/** Shows image blocks and stores picked, pasted and dropped images. */
 	images?: ImageSource;
 	/** The note's properties and note creation for its form blocks. */
@@ -181,6 +188,7 @@ export function NoteEditor({
 	onInsertView,
 	links,
 	featureOn,
+	slashLayout,
 	images,
 	forms,
 	history,
@@ -428,9 +436,10 @@ export function NoteEditor({
 	useEffect(() => {
 		if (editor && !editor.isDestroyed) {
 			setSlashFeatureCheck(editor, featureOn ?? (() => true));
+			setSlashLayout(editor, slashLayout);
 			setSlashCustomBlocks(editor, customBlocks);
 		}
-	}, [editor, featureOn, customBlocks]);
+	}, [editor, featureOn, slashLayout, customBlocks]);
 
 	// Links read what the app knows through the editor's storage, so the
 	// picker and the chips always see the latest list without a new editor.

@@ -2,7 +2,7 @@
 title: Command bar
 summary: Press ⌘K to find or create a note, search inside your notes, open resources and run commands.
 section: getting-started
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-02
 related:
   - organising/search.md
   - settings-and-appearance/keyboard-shortcuts.md
@@ -35,8 +35,10 @@ match. See [Search](../organising/search.md) for how matching works.
 
 ## Create a note
 
-Type a title that doesn't exist yet and choose **Create note: …**. The note is
-made where new notes go (see
+Type a title that doesn't exist yet and choose **Create note: …**. It's always
+the last row, so `Enter` opens a matching note or runs a matching command
+first; when nothing else matches, it's the only row and `Enter` creates the
+note. The note is made where new notes go (see
 [Notes and folders](../organising/notes-and-folders.md#where-new-notes-go)).
 
 ## Run a command

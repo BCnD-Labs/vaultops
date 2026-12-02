@@ -5,14 +5,17 @@ import Suggestion, {
 	type SuggestionKeyDownProps,
 	type SuggestionProps,
 } from "@tiptap/suggestion";
+import { ChevronDown, ChevronUp } from "lucide-react";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import type { SlashLayout } from "../core/settings/slash-layout";
 import { canInsertColumns } from "./columns";
 import { placeMenu } from "./menu-placement";
 import {
 	type CustomBlockChoice,
 	customBlockSlashItem,
 	filterSlashItems,
+	MORE_SECTION,
 	recentSlashIds,
 	type SlashItem,
 	startsWithSlashQuery,
@@ -26,6 +29,8 @@ type FeatureCheck = (featureId: string) => boolean;
 
 interface SlashStorage {
 	featureOn: FeatureCheck;
+	/** The user's order and hidden items, read each time the menu opens. */
+	layout?: () => SlashLayout;
 	customBlocks?: () => Promise<CustomBlockChoice[]>;
 }
 
@@ -38,6 +43,11 @@ declare module "@tiptap/core" {
 /** Give the editor the app's feature check; the menu hides items whose feature is off. */
 export function setSlashFeatureCheck(editor: Editor, featureOn: FeatureCheck) {
 	editor.storage.slashMenu.featureOn = featureOn;
+}
+
+/** Give the editor the user's slash menu layout (Settings > Editor > Slash menu). */
+export function setSlashLayout(editor: Editor, layout: SlashStorage["layout"]) {
+	editor.storage.slashMenu.layout = layout;
 }
 
 export function setSlashCustomBlocks(
@@ -93,6 +103,11 @@ export function createPopup<T extends PopupItem = SlashItem>(
 	options: {
 		className?: string;
 		quietWhenEmpty?: (query: string) => boolean;
+		/**
+		 * Items in this section stay folded behind a "Show more…" row at the
+		 * bottom until it is chosen; then they show and the row reads "Show less".
+		 */
+		moreSection?: string;
 	} = {},
 ) {
 	const root = document.createElement("div");
@@ -102,6 +117,32 @@ export function createPopup<T extends PopupItem = SlashItem>(
 	let selected = 0;
 	let choose: (item: T) => void = () => {};
 	let query = "";
+	let expanded = false;
+	let lastProps: SuggestionProps<T> | null = null;
+
+	const isMore = (item: T) =>
+		options.moreSection !== undefined && item.section === options.moreSection;
+	/** The rows on screen: items, then the show more/less row when there is one. */
+	const shown = (): (T | "toggle")[] => {
+		const rows: (T | "toggle")[] = expanded
+			? [...items]
+			: items.filter((item) => !isMore(item));
+		if (items.some(isMore)) rows.push("toggle");
+		return rows;
+	};
+	const toggle = () => {
+		expanded = !expanded;
+		// Opening lands on the first folded item; closing stays on the row.
+		const rows = shown();
+		selected = expanded
+			? Math.max(
+					rows.findIndex((row) => row !== "toggle" && isMore(row)),
+					0,
+				)
+			: rows.length - 1;
+		paint();
+		if (lastProps) place(lastProps);
+	};
 
 	const paint = () => {
 		root.replaceChildren();
@@ -118,7 +159,29 @@ export function createPopup<T extends PopupItem = SlashItem>(
 		}
 		let lastSection: string | null = null;
 		const rows: HTMLElement[] = [];
-		items.forEach((item, index) => {
+		shown().forEach((item, index) => {
+			if (item === "toggle") {
+				const button = document.createElement("button");
+				button.type = "button";
+				button.className = "slash-menu-item slash-menu-more";
+				button.setAttribute("role", "option");
+				button.setAttribute("aria-selected", String(index === selected));
+				button.setAttribute("aria-expanded", String(expanded));
+				const icon = document.createElement("span");
+				icon.className = "slash-menu-icon";
+				icon.innerHTML = iconHtml(expanded ? ChevronUp : ChevronDown);
+				const label = document.createElement("span");
+				label.className = "slash-menu-label";
+				label.textContent = expanded ? "Show less" : "Show more…";
+				button.append(icon, label);
+				button.addEventListener("mousedown", (event) => {
+					event.preventDefault();
+					toggle();
+				});
+				root.append(button);
+				rows.push(button);
+				return;
+			}
 			if (item.section !== lastSection) {
 				const heading = document.createElement("div");
 				heading.className = "slash-menu-section";
@@ -186,25 +249,29 @@ export function createPopup<T extends PopupItem = SlashItem>(
 		update(props: SuggestionProps<T>) {
 			items = props.items;
 			query = props.query;
+			lastProps = props;
 			choose = (item) => props.command(item);
-			selected = Math.min(selected, Math.max(items.length - 1, 0));
+			selected = Math.min(selected, Math.max(shown().length - 1, 0));
 			paint();
 			place(props);
 		},
 		mount(props: SuggestionProps<T>) {
 			selected = 0;
+			expanded = false;
 			document.body.append(root);
 			this.update(props);
 		},
 		key(event: KeyboardEvent): boolean {
-			if (items.length === 0) return false;
+			const rows = shown();
+			if (rows.length === 0) return false;
 			if (event.key === "ArrowDown") {
-				selected = (selected + 1) % items.length;
+				selected = (selected + 1) % rows.length;
 			} else if (event.key === "ArrowUp") {
-				selected = (selected - 1 + items.length) % items.length;
+				selected = (selected - 1 + rows.length) % rows.length;
 			} else if (event.key === "Enter" || event.key === "Tab") {
-				const item = items[selected];
-				if (item) choose(item);
+				const row = rows[selected];
+				if (row === "toggle") toggle();
+				else if (row) choose(row);
 				return true;
 			} else {
 				return false;
@@ -299,6 +366,7 @@ export const SlashMenu = Extension.create({
 						views: editor.view.dom.dataset.views === "on",
 						links: editor.storage.noteLink?.source != null,
 						enabled: storage.featureOn,
+						layout: storage.layout?.(),
 					};
 					const items = (designs: SlashItem[]) =>
 						filterSlashItems(
@@ -337,6 +405,7 @@ export const SlashMenu = Extension.create({
 				render: () => {
 					const popup = createPopup({
 						quietWhenEmpty: (query) => /\s/.test(query),
+						moreSection: MORE_SECTION,
 					});
 					return {
 						onStart: (props) => popup.mount(props),

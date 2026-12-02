@@ -43,6 +43,10 @@ import {
 import { ICON_BY_NAME } from "../app/iconCatalog";
 import { defaultColumns } from "../core/kanban";
 import type { Note } from "../core/note-format";
+import {
+	arrangeSlashItems,
+	type SlashLayout,
+} from "../core/settings/slash-layout";
 import { CALLOUT_ICONS, CALLOUT_TONES } from "./callout";
 import { insertColumns } from "./columns";
 import { insertDatabase } from "./database/commands";
@@ -62,7 +66,18 @@ export const SLASH_SECTIONS = [
 	"Visual",
 	"Media",
 ] as const;
-export type SlashSection = (typeof SLASH_SECTIONS)[number] | "Custom blocks";
+export type SlashSection =
+	| (typeof SLASH_SECTIONS)[number]
+	| "Custom blocks"
+	| typeof MORE_SECTION;
+
+/** The heading over the items the user moved under "Show more…". */
+export const MORE_SECTION = "More" as const;
+
+/** The sections a user can arrange in Settings (Recent fills itself). */
+export const ARRANGEABLE_SECTIONS = SLASH_SECTIONS.filter(
+	(s) => s !== "Recent",
+);
 
 export interface SlashItem {
 	id: string;
@@ -660,6 +675,8 @@ export function filterSlashItems(
 		links?: boolean;
 		/** Whether a feature is on (asked when the menu opens). Absent means all are on. */
 		enabled?: (featureId: string) => boolean;
+		/** The user's order and hidden items (Settings > Editor > Slash menu). */
+		layout?: SlashLayout;
 	} = { columns: true },
 	recent: readonly string[] = [],
 	customBlocks: readonly SlashItem[] = [],
@@ -667,8 +684,11 @@ export function filterSlashItems(
 	const q = fold(query.trim());
 	const featureOn = (item: SlashItem) =>
 		item.feature === undefined || where.enabled?.(item.feature) !== false;
+	const builtIn = where.layout
+		? arrangeSlashItems(SLASH_ITEMS, ARRANGEABLE_SECTIONS, where.layout)
+		: SLASH_ITEMS;
 	// Recent rows are taken from this list too, so a switched-off item is gone from both.
-	const all = [...SLASH_ITEMS, ...customBlocks].filter(
+	const usable = [...builtIn, ...customBlocks].filter(
 		(item) =>
 			(where.columns || !isColumns(item)) &&
 			(where.templates !== false || !isTemplate(item)) &&
@@ -677,12 +697,23 @@ export function filterSlashItems(
 			(item.id !== "view" || where.views !== false) &&
 			featureOn(item),
 	);
-	if (query === "" && recent.length) {
+	// Items moved under "Show more…" come last; typing still finds them.
+	const hidden = new Set(where.layout?.hidden ?? []);
+	const all = [
+		...usable.filter((item) => !hidden.has(item.id)),
+		...usable.filter((item) => hidden.has(item.id)),
+	];
+	if (query === "") {
 		const rows = recentSlashIds(recent).flatMap((id) => {
 			const item = all.find((entry) => entry.id === id);
 			return item ? [{ ...item, section: "Recent" as const }] : [];
 		});
-		return [...rows, ...all];
+		return [
+			...rows,
+			...all.map((item) =>
+				hidden.has(item.id) ? { ...item, section: MORE_SECTION } : item,
+			),
+		];
 	}
 	if (!q) return all;
 	// Best match first, so Enter picks what was typed: the label exactly, then the

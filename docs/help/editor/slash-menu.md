@@ -2,7 +2,7 @@
 title: Slash menu
 summary: Type / on a line to insert any kind of block. This page lists every item and the words that find it.
 section: editor
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-02
 related:
   - editor/formatting.md
   - editor/text-blocks.md
@@ -10,6 +10,7 @@ related:
 sources:
   - src/editor/slash-items.ts
   - src/editor/slash-menu.ts
+  - src/app/SlashMenuSettings.tsx
 ---
 
 # Slash menu
@@ -26,6 +27,24 @@ grouped as **Write**, **Organise**, **Plan**, **Visual** and **Media**.
 2. Keep typing to filter, for example `/tab` for **Table**.
 3. Use `↑` `↓` to pick, then press `Enter`. Or click an item.
 4. Press `Esc` to close the menu without inserting anything.
+
+## Choose and order what the menu shows
+
+Too many blocks you never use? Open **Settings → Editor → Slash menu**.
+
+- **Untick a block** to move it out of the main list. Unticked blocks wait
+  under **Show more…** at the bottom of the menu: choose it (click, or `↓` to
+  it and `Enter`) and they appear under **More**; the row then reads **Show
+  less**. Each time you type `/` the menu starts folded again.
+- **Typing still finds every block**, ticked or not: `/quote` finds **Quote**
+  even when it's unticked.
+- **Reorder** by dragging a block within its group, or with its ↑ ↓ arrows.
+  The arrows beside a group's name move the whole group.
+- **Reset order** puts everything back the way it was.
+
+Blocks switched off in **Settings → Features** don't show in the menu at all;
+the list marks them **Off in Features**. Your
+[custom blocks](text-blocks.md#custom-blocks) always show after the built-in ones.
 
 ## How filtering works
 

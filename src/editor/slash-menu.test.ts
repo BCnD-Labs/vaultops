@@ -220,3 +220,58 @@ describe("slash popup placement", () => {
 		expect(root().dataset.side).toBeUndefined();
 	});
 });
+
+describe("slash popup show more", () => {
+	const withMore = () => [
+		...pick("paragraph", "heading1"),
+		...pick("quote", "divider").map((item) => ({
+			...item,
+			section: "More" as const,
+		})),
+	];
+
+	it("folds the More items behind a Show more row and unfolds them on Enter", () => {
+		const command = vi.fn();
+		const popup = createPopup({ moreSection: "More" });
+		popup.mount(props(withMore(), command));
+		const labels = () =>
+			rows().map((r) => r.querySelector(".slash-menu-label")?.textContent);
+		expect(labels()).toEqual(["Text", "Heading 1", "Show more…"]);
+		popup.key(key("ArrowUp"));
+		popup.key(key("Enter"));
+		expect(command).not.toHaveBeenCalled();
+		expect(labels()).toEqual([
+			"Text",
+			"Heading 1",
+			"Quote",
+			"Divider",
+			"Show less",
+		]);
+		// Opening lands on the first item that was folded.
+		expect(selectedId()).toBe("quote");
+		popup.key(key("Enter"));
+		expect(command).toHaveBeenCalledWith(
+			expect.objectContaining({ id: "quote" }),
+		);
+	});
+
+	it("folds again on Show less, and each new menu starts folded", () => {
+		const popup = createPopup({ moreSection: "More" });
+		popup.mount(props(withMore()));
+		const toggle = () =>
+			root().querySelector(".slash-menu-more") as HTMLElement;
+		toggle().dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+		expect(toggle().textContent).toBe("Show less");
+		toggle().dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+		expect(toggle().textContent).toBe("Show more…");
+		toggle().dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+		popup.mount(props(withMore()));
+		expect(toggle().textContent).toBe("Show more…");
+	});
+
+	it("shows no Show more row when nothing is folded", () => {
+		const popup = createPopup({ moreSection: "More" });
+		popup.mount(props(pick("paragraph", "heading1")));
+		expect(root().querySelector(".slash-menu-more")).toBeNull();
+	});
+});

@@ -15,6 +15,7 @@ import type { Host } from "../host/host";
 import { NoteBlocks, useNoteDrop } from "./CanvasCard";
 import type { LiveDocument, LiveDocuments } from "./live-documents";
 import type { NoteRow } from "./session";
+import { slashMenuLayout } from "./settings";
 import { featureEnabled } from "./useFeature";
 
 const updates = new Set<() => void>();
@@ -287,6 +288,7 @@ export function SharedNoteEditor({
 			editable={!readOnly}
 			links={links}
 			featureOn={featureEnabled}
+			slashLayout={slashMenuLayout}
 			focusOnAttach={focusOnAttach}
 			onDropBlock={!readOnly ? onDropBlock : undefined}
 			onChange={(doc) => {

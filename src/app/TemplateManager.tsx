@@ -76,7 +76,11 @@ import { ManagerDialog, messageOf, useDiscardGuard } from "./ManagerDialog";
 import { PropertiesBlock } from "./PropertiesBlock";
 import { Control } from "./PropertiesPanel";
 import type { NoteRow } from "./session";
-import { templateFormats, templateWeekStart } from "./settings";
+import {
+	slashMenuLayout,
+	templateFormats,
+	templateWeekStart,
+} from "./settings";
 import { ConfirmDialog, NameDialog } from "./TemplateDialogs";
 import { featureEnabled } from "./useFeature";
 import { useRovingList } from "./useRovingList";
@@ -1018,6 +1022,7 @@ export function TemplateManager({
 												setProblem(null);
 											}}
 											featureOn={featureEnabled}
+											slashLayout={slashMenuLayout}
 										/>
 									</div>
 								)}

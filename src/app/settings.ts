@@ -295,6 +295,30 @@ const NEW_DEFS = [
 		sparse: true,
 	},
 	{
+		key: "editor.changeMarkers",
+		section: "editor",
+		group: "Change history",
+		label: "Change markers",
+		description:
+			"A thin line beside each block you changed since it was last saved to history. Off keeps the margin clear.",
+		type: "toggle",
+		default: false,
+		keywords: ["changes", "diff", "gutter", "margin", "unsaved", "indicator"],
+		sparse: true,
+	},
+	{
+		key: "editor.blockByline",
+		section: "editor",
+		group: "Change history",
+		label: "Show who changed a block",
+		description:
+			"When you click in a block, show who last changed it and when. Off: open the block menu (⋮⋮) and choose Last change.",
+		type: "toggle",
+		default: false,
+		keywords: ["byline", "blame", "author", "who changed", "history"],
+		sparse: true,
+	},
+	{
 		key: "editor.codeLineNumbers",
 		section: "editor",
 		group: "Code blocks",

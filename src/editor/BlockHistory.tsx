@@ -466,7 +466,11 @@ export function useBlockHistory(
 
 	return {
 		enabled: enabled && !!source,
-		labels: { heading: words.historyTitle, ...words.block },
+		labels: {
+			heading: words.historyTitle,
+			lastChange: words.blockHistory.lastChange,
+			...words.block,
+		},
 		canChange: (id: string) => !baseline?.merging && changesFor(id).length > 0,
 		open,
 		peek,

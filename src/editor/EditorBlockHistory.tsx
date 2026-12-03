@@ -9,12 +9,14 @@ import {
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import {
 	type RefObject,
+	useEffect,
 	useLayoutEffect,
 	useMemo,
 	useRef,
 	useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { useSetting } from "../app/useSetting";
 import { useVcsWords } from "../app/useVcsWords";
 import { deletedGaps } from "../core/history/blame";
 import { diffBlocks } from "../core/history/diff";
@@ -25,7 +27,8 @@ import { docToBlocks } from "./doc-blocks";
 import { blockPositions, restoreHistoryBlock } from "./restore-history-block";
 import { useBlockBlame } from "./useBlockBlame";
 
-const blameWidget = new PluginKey<boolean>("blockHistory");
+const blameWidget = new PluginKey<WidgetTarget>("blockHistory");
+const NO_MARKERS: Marker[] = [];
 const historyControls = ".block-history-trigger, .block-history-card";
 
 function selectedBlock(selection: Selection) {
@@ -43,32 +46,54 @@ function selectedBlock(selection: Selection) {
 	return null;
 }
 
+/** Where the byline sits: nowhere, on the block holding the selection
+ * ("Show who changed a block" is on), or on one block the block menu asked for. */
+type WidgetTarget = false | true | string;
+
+function blockById(doc: Node, id: string) {
+	const found = blockPositions(doc).get(id);
+	return found ? { node: found.node, pos: found.pos } : null;
+}
+
 /** A widget in the document layout, so the byline wraps without covering text.
  * Its contents live outside ProseMirror's editable content and undo history. */
-function useBlameWidget(editor: Editor) {
+function useBlameWidget(editor: Editor, follow: boolean) {
 	const [element] = useState(() => {
 		const span = document.createElement("span");
 		span.className = "block-history-inline";
 		return span;
 	});
 	const [focused, setFocused] = useState<string | null>(null);
+	const [asked, setAsked] = useState(false);
+	const followRef = useRef(follow);
+	followRef.current = follow;
+	const target = () => blameWidget.getState(editor.state) ?? false;
+	const setTarget = (next: WidgetTarget) => {
+		if (!editor.isDestroyed && target() !== next)
+			editor.view.dispatch(editor.state.tr.setMeta(blameWidget, next));
+	};
+	const setTargetRef = useRef(setTarget);
+	setTargetRef.current = setTarget;
 	useLayoutEffect(() => {
 		editor.registerPlugin(
-			new Plugin({
+			new Plugin<WidgetTarget>({
 				key: blameWidget,
 				state: {
 					init: () => false,
-					apply: (tr, active) => tr.getMeta(blameWidget) ?? active,
+					apply: (tr, value) => tr.getMeta(blameWidget) ?? value,
 				},
 				props: {
 					decorations: (state) => {
+						const at = blameWidget.getState(state);
 						const block =
-							blameWidget.getState(state) && selectedBlock(state.selection);
+							typeof at === "string"
+								? blockById(state.doc, at)
+								: at && selectedBlock(state.selection);
 						if (!block) return null;
 						const { node, pos } = block;
-						const at = pos + node.nodeSize - Number(node.isTextblock);
+						const end = pos + node.nodeSize - Number(node.isTextblock);
 						return DecorationSet.create(state.doc, [
-							Decoration.widget(at, element, {
+							Decoration.widget(end, element, {
 								side: -1,
 								ignoreSelection: true,
 								stopEvent: () => true,
@@ -78,18 +103,28 @@ function useBlameWidget(editor: Editor) {
 				},
 			}),
 		);
+		return () => {
+			if (!editor.isDestroyed) editor.unregisterPlugin(blameWidget);
+		};
+	}, [editor, element]);
+	useLayoutEffect(() => {
+		const following = () => blameWidget.getState(editor.state) === true;
 		const focus = () => {
+			if (
+				!followRef.current ||
+				typeof blameWidget.getState(editor.state) === "string"
+			)
+				return;
 			setFocused(selectedBlock(editor.state.selection)?.node.attrs.id ?? null);
-			if (!blameWidget.getState(editor.state))
-				editor.view.dispatch(editor.state.tr.setMeta(blameWidget, true));
+			setTargetRef.current(true);
 		};
 		const clear = () => {
+			if (!following()) return;
 			setFocused(null);
-			if (blameWidget.getState(editor.state))
-				editor.view.dispatch(editor.state.tr.setMeta(blameWidget, false));
+			setTargetRef.current(false);
 		};
 		const selection = () => {
-			if (blameWidget.getState(editor.state))
+			if (following())
 				setFocused(
 					selectedBlock(editor.state.selection)?.node.attrs.id ?? null,
 				);
@@ -111,16 +146,33 @@ function useBlameWidget(editor: Editor) {
 		editor.on("blur", blur);
 		editor.on("selectionUpdate", selection);
 		document.addEventListener("focusin", focusOutside);
-		if (editor.isFocused) focus();
+		if (follow && editor.isFocused) focus();
+		if (!follow) clear();
 		return () => {
 			editor.off("focus", focus);
 			editor.off("blur", blur);
 			editor.off("selectionUpdate", selection);
 			document.removeEventListener("focusin", focusOutside);
-			if (!editor.isDestroyed) editor.unregisterPlugin(blameWidget);
 		};
-	}, [editor, element]);
-	return { element, focused };
+	}, [editor, follow]);
+	/** Open one block's card from the block menu, whatever the setting. */
+	const show = (id: string) => {
+		setAsked(true);
+		setFocused(id);
+		setTarget(id);
+	};
+	/** The asked-for card closed: go back to following the selection, or hide. */
+	const dismiss = () => {
+		setAsked(false);
+		const back = followRef.current && editor.isFocused;
+		setFocused(
+			back
+				? (selectedBlock(editor.state.selection)?.node.attrs.id ?? null)
+				: null,
+		);
+		setTarget(back);
+	};
+	return { element, focused, asked, show, dismiss };
 }
 
 type Marker = {
@@ -213,16 +265,21 @@ function BlockHistoryOverlay({
 	editable,
 	emptyNote,
 	onReviewChange,
-}: NonNullable<ReturnType<typeof useBlockBlame>> & {
-	editor: Editor;
-	source: BlockHistorySource;
-	editable: boolean;
-	emptyNote?: Node;
-	onReviewChange?: (blockId: string) => void;
-}) {
+	request,
+}: NonNullable<ReturnType<typeof useBlockBlame>> & EditorBlockHistoryProps) {
 	const [doc, setDoc] = useState(editor.state.doc);
 	const words = useVcsWords();
-	const { element, focused } = useBlameWidget(editor);
+	const showMarkers = useSetting("editor.changeMarkers") === true;
+	const follow = useSetting("editor.blockByline") === true;
+	const { element, focused, asked, show, dismiss } = useBlameWidget(
+		editor,
+		follow,
+	);
+	const showRef = useRef(show);
+	showRef.current = show;
+	useEffect(() => {
+		if (request) showRef.current(request.id);
+	}, [request]);
 	const gutter = useRef<HTMLDivElement>(null);
 	useLayoutEffect(() => {
 		let timer: ReturnType<typeof setTimeout> | undefined;
@@ -255,7 +312,11 @@ function BlockHistoryOverlay({
 			markers.push({ ...gap, kind: "removed" });
 		return { markers, changed: new Set(changes.map(({ id }) => id)) };
 	}, [doc, emptyNote, head]);
-	const positions = useMarkerPositions(editor, gutter, changes.markers);
+	const positions = useMarkerPositions(
+		editor,
+		gutter,
+		showMarkers ? changes.markers : NO_MARKERS,
+	);
 	const saved = focused ? blame.get(focused) : undefined;
 	const focusedChanged = focused !== null && changes.changed.has(focused);
 	const label = focusedChanged
@@ -302,8 +363,10 @@ function BlockHistoryOverlay({
 				!emptyNote?.eq(doc) &&
 				createPortal(
 					<BlockHistoryCard
-						key={focused}
+						key={asked ? `asked:${focused}:${request?.at}` : focused}
 						ids={[focused]}
+						openOnMount={asked}
+						onClose={asked ? dismiss : undefined}
 						label={label}
 						blame={blame}
 						head={head}
@@ -318,13 +381,18 @@ function BlockHistoryOverlay({
 	);
 }
 
-export function EditorBlockHistory(props: {
+type EditorBlockHistoryProps = {
 	editor: Editor;
 	source: BlockHistorySource;
 	editable: boolean;
 	emptyNote?: Node;
 	onReviewChange?: (blockId: string) => void;
-}) {
+	/** The block menu's "Last change…": open that block's card. `at` makes a
+	 * second ask for the same block open it again. */
+	request?: { id: string; at: number } | null;
+};
+
+export function EditorBlockHistory(props: EditorBlockHistoryProps) {
 	const history = useBlockBlame(props.source);
 	return history && <BlockHistoryOverlay {...props} {...history} />;
 }

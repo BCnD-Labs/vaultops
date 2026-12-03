@@ -2,13 +2,15 @@
 title: Change bars and block history
 summary: See which blocks changed since the last save point as you type, who last changed a block and when, and restore a block in one step.
 section: version-control
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-02
 related:
   - version-control/block-changes.md
   - version-control/note-history.md
   - version-control/changes-panel.md
 sources:
   - src/editor/EditorBlockHistory.tsx
+  - src/editor/NoteEditor.tsx
+  - src/app/NoteTools.tsx
   - src/editor/BlockHistoryCard.tsx
   - src/editor/useBlockBlame.ts
   - src/editor/restore-history-block.ts
@@ -18,15 +20,27 @@ sources:
 
 # Change bars and block history
 
-Once [history](turn-on-history.md) is on, the note editor shows your changes
-block by block, as you type, and can tell you where each block came from.
+Once [history](turn-on-history.md) is on, the note editor can show your
+changes block by block, as you type, and tell you where each block came from.
+
+Both are off to start with, so the note stays clear. Switch them on in the
+note tools' **History** tab (the switches at the top), or in **Settings →
+Editor → Change history**:
+
+- **Change markers**: the bars in the margin, below.
+- **Who changed a block, on click** (Settings: **Show who changed a block**):
+  the line under a block when you click into it.
+
+Whatever these are set to, a block's history is always in its block menu: click
+the grip (⋮⋮) beside the block and choose **Last change…**.
 
 <!-- TODO(screenshot): images/version-control/change-bars.png
      A note with two change bars in the margin and the block history card open. -->
 
 ## Change bars
 
-A bar in the margin marks each block that changed since the last save point:
+With **Change markers** on, a faint bar in the margin marks each block that
+changed since the last save point. It gets stronger when you point at it:
 
 | Bar | Means |
 | --- | --- |
@@ -43,11 +57,12 @@ Bars clear as soon as a block's change is in a save point.
 
 ## Who last changed a block
 
-Click into a block and a small line appears with it: who last changed it,
-when, and the save point's description. A block that changed since the last
+With **Who changed a block, on click** on, click into a block and a small line
+appears with it: who last changed it, when, and the save point's description. A block that changed since the last
 save point says **Not saved yet** (Git words: **Not committed yet**).
 
-Click that line to open the block's card (**Block history**; Git words:
+Click that line, or choose **Last change…** in the block menu, to open the
+block's card (**Block history**; Git words:
 **Block log**). It shows the save point's short ID, and offers:
 
 - **Compare with previous**: the words that changed in that save point, with

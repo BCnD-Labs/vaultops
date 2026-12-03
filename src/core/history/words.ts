@@ -23,6 +23,7 @@ const SHARED_WORDS = {
 		copyId: "Copy ID",
 		idCopied: "ID copied.",
 		copyFailed: "The ID could not be copied.",
+		lastChange: "Last change…",
 	},
 	branch: {
 		none: "(no branch)",

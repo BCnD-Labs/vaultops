@@ -16,6 +16,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { VcsNotice, VcsWords } from "../core/history/words";
 import type { Note } from "../core/note-format";
@@ -31,8 +32,10 @@ import { OutlinePanel } from "./OutlinePanel";
 import { PropertiesPanel } from "./PropertiesPanel";
 import { PlannerPanel } from "./planner/PlannerPanel";
 import type { NoteRow } from "./session";
+import { settings } from "./settings";
 import { TagIndex } from "./TagBrowser";
 import { useFeatures } from "./useFeature";
+import { useSetting } from "./useSetting";
 import { useVcsWords } from "./useVcsWords";
 
 /** Each tab, with the feature (core/features/registry.ts) that can switch it off. */
@@ -259,6 +262,7 @@ export function NoteTools({
 				<PlannerPanel />
 			</TabsContent>
 			<TabsContent value="history">
+				<HistoryShowToggles />
 				{historyHost && notePath && hasNote ? (
 					<NoteHistoryPanel
 						host={historyHost}
@@ -284,5 +288,33 @@ export function NoteTools({
 				)}
 			</TabsContent>
 		</Tabs>
+	);
+}
+
+/** Quick switches for the history the editor shows in the note itself; the
+ * same two live in Settings > Editor > Change history. */
+function HistoryShowToggles() {
+	const markers = useSetting("editor.changeMarkers") === true;
+	const byline = useSetting("editor.blockByline") === true;
+	return (
+		<fieldset className="history-show">
+			<legend className="sr-only">Show in the note</legend>
+			<div className="history-show-row">
+				<span id="history-show-markers">Change markers</span>
+				<Switch
+					aria-labelledby="history-show-markers"
+					checked={markers}
+					onCheckedChange={(on) => settings.set("editor.changeMarkers", on)}
+				/>
+			</div>
+			<div className="history-show-row">
+				<span id="history-show-byline">Who changed a block, on click</span>
+				<Switch
+					aria-labelledby="history-show-byline"
+					checked={byline}
+					onCheckedChange={(on) => settings.set("editor.blockByline", on)}
+				/>
+			</div>
+		</fieldset>
 	);
 }

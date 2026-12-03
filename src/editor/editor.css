@@ -1865,18 +1865,30 @@ span.note-link-chip:hover {
 	cursor: pointer;
 }
 
+/* Quiet by default: a faint hairline that firms up when pointed at. */
 .block-history-gutter .block-history-trigger {
 	position: absolute;
 	z-index: 11;
 	width: 10px;
 	display: grid;
 	place-items: center;
+	padding: 0;
+	border: 0;
+	background: none;
+	box-shadow: none;
+	opacity: 0.45;
 	pointer-events: auto;
+	transition: opacity 120ms ease;
+}
+
+.block-history-gutter
+	.block-history-trigger:is(:hover, :focus-visible, [data-state="open"]) {
+	opacity: 1;
 }
 
 .block-history-gutter .block-history-trigger::before {
 	content: "";
-	width: 3px;
+	width: 2px;
 	height: 100%;
 	border-radius: var(--radius-round);
 	background: var(--tone-blue);
@@ -1891,8 +1903,8 @@ span.note-link-chip:hover {
 }
 
 .block-history-gutter [data-kind="removed"]::before {
-	width: 9px;
-	height: 3px;
+	width: 7px;
+	height: 2px;
 	background: var(--tone-red);
 }
 

@@ -1926,3 +1926,24 @@ input.canvas-item-field {
 	display: flex;
 	flex: none;
 }
+
+/* Note tools > History: the two "show in the note" switches. */
+.history-show {
+	display: grid;
+	min-width: 0;
+	padding: 0;
+	border: 0;
+	gap: var(--space-2);
+	padding-bottom: var(--space-2);
+	margin: 0 0 var(--space-2);
+	border-bottom: var(--border-width) solid var(--line);
+}
+
+.history-show-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-2);
+	color: var(--muted-foreground);
+	font-size: var(--font-size-small);
+}

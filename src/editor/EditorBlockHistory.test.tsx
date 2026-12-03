@@ -9,9 +9,10 @@ import {
 	within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { historyChanged } from "../app/change-dots";
+import { settings } from "../app/settings";
 import { type Note, serializeNote } from "../core/note-format";
 import type { VcsLogEntry } from "../host/host";
 import { MemoryHost } from "../host/memory-host";
@@ -49,9 +50,16 @@ function show(host: MemoryHost, onShowHistory = vi.fn()) {
 	return editor;
 }
 
+// Most tests here cover the markers and the byline, which are off by default.
+beforeEach(() => {
+	settings.set("editor.changeMarkers", true);
+	settings.set("editor.blockByline", true);
+});
+
 afterEach(() => {
 	cleanup();
 	vi.restoreAllMocks();
+	localStorage.clear();
 });
 
 it("hides history controls when history is off", async () => {
@@ -99,7 +107,7 @@ it("attributes a focused block through a rename and offers the saved word diff",
 		name: /Sam, .*Finished intro/,
 	});
 	expect(byline.closest(".ProseMirror > p")).toBeTruthy();
-	await user.hover(byline);
+	await user.click(byline);
 	const dialog = await screen.findByRole("dialog", { name: "Block history" });
 	expect(dialog.textContent).toContain(edit.shortId);
 	await user.click(

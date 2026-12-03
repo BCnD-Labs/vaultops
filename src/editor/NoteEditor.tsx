@@ -365,7 +365,15 @@ export function NoteEditor({
 		slot,
 	);
 	const blockId = draggedBlock.current?.attrs.id as string | undefined;
-	const hasBlockMenu = !!sendTo || blockHistory.enabled;
+	const hasBlockMenu = !!sendTo || blockHistory.enabled || !!history;
+	// The block menu's "Last change…" asks the history overlay to open a card.
+	const [historyAsk, setHistoryAsk] = useState<{
+		id: string;
+		at: number;
+	} | null>(null);
+	// Held until the menu has closed: its focus going back to the grip would
+	// otherwise count as a click outside and shut the card straight away.
+	const pendingAsk = useRef<string | null>(null);
 
 	// The gap and line that show where a carried block would land.
 	useEffect(() => {
@@ -643,6 +651,7 @@ export function NoteEditor({
 							source={history}
 							editable={editable && !history.readOnly}
 							emptyNote={slot.emptyNote}
+							request={historyAsk}
 							onReviewChange={
 								blockHistory.enabled
 									? (id) => reviewBlockChange(editor, id)
@@ -736,7 +745,15 @@ export function NoteEditor({
 										<GripVertical size={16} aria-hidden="true" />
 									</Button>
 								</DropdownMenuTrigger>
-								<DropdownMenuContent>
+								<DropdownMenuContent
+									onCloseAutoFocus={(event) => {
+										const id = pendingAsk.current;
+										if (!id) return;
+										pendingAsk.current = null;
+										event.preventDefault();
+										setHistoryAsk({ id, at: Date.now() });
+									}}
+								>
 									<DropdownMenuItem
 										disabled={!sendTo}
 										onSelect={() => {
@@ -778,30 +795,47 @@ export function NoteEditor({
 									>
 										Turn into flashcard
 									</DropdownMenuItem>
-									{blockHistory.enabled && blockId && (
+									{(blockHistory.enabled || history) && blockId && (
 										<>
 											<DropdownMenuSeparator />
 											<DropdownMenuLabel>
 												{blockHistory.labels.heading}
 											</DropdownMenuLabel>
 											<DropdownMenuGroup>
-												<DropdownMenuItem
-													onSelect={() => blockHistory.open(blockId)}
-												>
-													{blockHistory.labels.review}
-												</DropdownMenuItem>
-												<DropdownMenuItem
-													disabled={!blockHistory.canChange(blockId)}
-													onSelect={() => blockHistory.open(blockId, "save")}
-												>
-													{blockHistory.labels.saveAction}
-												</DropdownMenuItem>
-												<DropdownMenuItem
-													disabled={!blockHistory.canChange(blockId)}
-													onSelect={() => blockHistory.open(blockId, "discard")}
-												>
-													{blockHistory.labels.discard}
-												</DropdownMenuItem>
+												{history && (
+													<DropdownMenuItem
+														onSelect={() => {
+															pendingAsk.current = blockId;
+														}}
+													>
+														{blockHistory.labels.lastChange}
+													</DropdownMenuItem>
+												)}
+												{blockHistory.enabled && (
+													<>
+														<DropdownMenuItem
+															onSelect={() => blockHistory.open(blockId)}
+														>
+															{blockHistory.labels.review}
+														</DropdownMenuItem>
+														<DropdownMenuItem
+															disabled={!blockHistory.canChange(blockId)}
+															onSelect={() =>
+																blockHistory.open(blockId, "save")
+															}
+														>
+															{blockHistory.labels.saveAction}
+														</DropdownMenuItem>
+														<DropdownMenuItem
+															disabled={!blockHistory.canChange(blockId)}
+															onSelect={() =>
+																blockHistory.open(blockId, "discard")
+															}
+														>
+															{blockHistory.labels.discard}
+														</DropdownMenuItem>
+													</>
+												)}
 											</DropdownMenuGroup>
 										</>
 									)}

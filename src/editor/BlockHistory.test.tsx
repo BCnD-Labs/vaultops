@@ -190,3 +190,50 @@ it("updates the active peek and save dialog when Git words are selected", async 
 	).toBeTruthy();
 	expect(within(dialog).getByRole("button", { name: "Commit" })).toBeTruthy();
 });
+
+it("keeps the note quiet by default and opens a block's history from the grip", async () => {
+	localStorage.clear();
+	const { editor, view } = await setup();
+	act(() => editor.view.dom.focus());
+	// Off by default: no margin markers and no byline under the block.
+	await waitFor(() =>
+		expect(view.container.querySelector(".block-history-gutter")).toBeTruthy(),
+	);
+	expect(
+		view.container.querySelector(".block-history-gutter button"),
+	).toBeNull();
+	expect(
+		view.container.querySelector(".block-history-inline button"),
+	).toBeNull();
+
+	fireEvent.click(screen.getByRole("button", { name: "Block actions" }));
+	fireEvent.click(
+		await screen.findByRole("menuitem", { name: "Last change…" }),
+	);
+	const card = await screen.findByRole("dialog", { name: "Block history" });
+	expect(card.textContent).toContain("Sam");
+	expect(
+		within(card).getByRole("button", { name: "Review change" }),
+	).toBeTruthy();
+	const byline = view.container.querySelector(".block-history-inline");
+	expect(byline?.closest(".ProseMirror > p")).toBeTruthy();
+
+	fireEvent.keyDown(card, { key: "Escape" });
+	await waitFor(() =>
+		expect(screen.queryByRole("dialog", { name: "Block history" })).toBeNull(),
+	);
+	expect(
+		view.container.querySelector(".block-history-inline button"),
+	).toBeNull();
+});
+
+it("shows the markers and the byline when they are switched on", async () => {
+	settings.set("editor.changeMarkers", true);
+	settings.set("editor.blockByline", true);
+	const { editor } = await setup();
+	act(() => editor.view.dom.focus());
+	expect(
+		await screen.findByRole("button", { name: "Not saved yet" }),
+	).toBeTruthy();
+	localStorage.clear();
+});

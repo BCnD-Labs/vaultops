@@ -26,6 +26,8 @@ export function BlockHistoryCard({
 	onRestore,
 	onReviewChange,
 	words,
+	openOnMount = false,
+	onClose,
 }: {
 	ids: string[];
 	label: string;
@@ -37,9 +39,12 @@ export function BlockHistoryCard({
 	onRestore?: (version: Note, id: string) => boolean;
 	onReviewChange?: (blockId: string) => void;
 	words: VcsWords;
+	/** Opened from the block menu: start open, as if clicked. */
+	openOnMount?: boolean;
+	onClose?: () => void;
 }) {
-	const [open, setOpen] = useState(false);
-	const [pinned, setPinned] = useState(false);
+	const [open, setOpen] = useState(openOnMount);
+	const [pinned, setPinned] = useState(openOnMount);
 	const [selected, setSelected] = useState("");
 	const [compare, setCompare] = useState(false);
 	const [notice, setNotice] = useState("");
@@ -58,6 +63,7 @@ export function BlockHistoryCard({
 			setPinned(false);
 			setCompare(false);
 			setNotice("");
+			onClose?.();
 		}
 	};
 	const hover = (enter: boolean) => {
@@ -99,7 +105,9 @@ export function BlockHistoryCard({
 						}
 					}}
 					onPointerEnter={(event) => {
-						if (event.pointerType !== "touch") hover(true);
+						// Only the margin markers open on hover: the byline sits
+						// in the text, where a passing pointer opened it by accident.
+						if (kind && event.pointerType !== "touch") hover(true);
 					}}
 					onPointerLeave={() => hover(false)}
 					onClick={(event) => {
